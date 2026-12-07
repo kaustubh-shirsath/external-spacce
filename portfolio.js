@@ -104,7 +104,15 @@ Object.assign(INFO, {
   'pf.contacted':{t:'Connected users', f:'Customers with at least one contact disposition from a TC since cycle start, up to the end date (PTP, CB, PAID, RTP, DISPUTE, Payment Inquiry, CPTP, BPTP, PP, DECEASED …).', n:'Acefone manual dials carry no customer id, so per-customer connects come from dispositions.'},
   'pf.dispo':{t:'Disposition mix', f:'Distinct customers by their LATEST TC disposition category as of the end date (copsdb_gold.collection_note, TC notes only — AI / auto notes excluded).'},
   'pf.totalcalls':{t:'Total Calls', f:'Dispositions logged by TCs on this customer this cycle (each manual call is disposed).', n:'MIS calls_count is empty and Acefone manual dials have no customer id, so dialler counts can’t be joined per customer yet.'},
-  'pf.cat':{t:'Category', f:'Latest TC disposition category this cycle (collection_note.category_code).'},
+  'pf.cat':{t:'Last Disposition', f:'Latest TC disposition category this cycle (collection_note.category_code).', n:'The live spacce “Category” column, renamed per the portfolio revamp sheet. The portfolio API already sends it (category).'},
+  'pf.flow':{t:'Outcome', f:'current_flow — FWD (unresolved) / STBL (stabilised) / RB (rolled back) / NORM (normalized).'},
+  'pf.dispdate':{t:'Last Disposition Date', f:'lastDispositionUpdate — created_at of the latest collection_note disposition. Already returned by GET /allocations/agents/portfolio.', n:'Dates here are illustrative — the EMR pull behind this prototype did not carry the timestamp.'},
+  'pf.stblpos':{t:'STAB POS', f:'POS of resolved cases whose current flow is STBL (paid 1 EMI, bucket held).', n:'Prototype splits resolved POS proportionally by outcome user counts; live: monthlyPOSAmount.stable from GET /agent-portfolio/agent-summary.'},
+  'pf.rbnormpos':{t:'RB + NORM POS', f:'POS of resolved cases whose current flow is RB or NORM.', n:'Prototype splits resolved POS proportionally by outcome user counts; live: monthlyPOSAmount.rollback + normalized from agent-summary.'},
+  'pf.wvcases':{t:'Collected Cases', f:'Cases with an approved waiver AND payment received in the cycle — cops-svc waivers module joined to repayments.'},
+  'pf.wvamt':{t:'Collectable Amount (LP + LI)', f:'Late penalty + late interest outstanding on the waived cases at approval.'},
+  'pf.wvpen':{t:'Penal Collected', f:'Penal / charges amount actually collected on those cases this cycle.'},
+  'pf.wvpct':{t:'Waiver %', f:'(Collectable − Collected) ÷ Collectable — the share of LP + LI given up to close the case.'},
   'pf.ldisp':{t:'Last Disposition', f:'MIS latest_disposition (includes AI / auto-dial outcomes; Category shows the latest TC disposition).'},
   'pf.bdisp':{t:'Best Disposition', f:'CC MIS best_disposition — the best outcome reached on this bill, not the latest. Category shows the latest TC disposition.'},
   'pf.ccod':{t:'Overdue Amt', f:'CC MIS principal_overdue.', n:'In today’s CC MIS this equals POS for every bill — Min Due is the amount that actually clears the overdue.'},
@@ -191,6 +199,7 @@ function tabs(v){
 
 /* ---------- SUMMARY (same for every role, scoped) ---------- */
 function summary(v){
+  if(meta().kind==='loan' && v.mode==='tc') return borrowTCSummary(v);
   const P=meta(), m=M(v.codes), cc=P.kind==='cc';
   const rows = P.bkts.filter(b=>m.bk[b]);
   const head = cc
@@ -209,6 +218,38 @@ function summary(v){
   return bucketCard + connectivity(v,m);
 }
 function scopeLabel(v){ return v.mode==='tc'? tcLabel(v.codes[0]) : v.mode==='tl'? `${tlLabel(v.tl)} · ${unitTC(v.codes.length)}` : `${rn().sup} ${meta().sup} · ${unitTC(v.codes.length)}`; }
+
+/* ---------- Borrow x TC SUMMARY — exact layout from the Agent Portfolio Revamp sheet ---------- */
+function borrowTCSummary(v){
+  const P=meta(), m=M(v.codes);
+  const rows = P.bkts.filter(b=>m.bk[b]);
+  const single = rows.length===1;
+  const z5=[0,0,0,0,0];
+  const split = r => { if(!r||!r[0]) return [0,0]; return [r[1]*(r[2]/r[0]), r[1]*((r[3]+r[4])/r[0])]; };
+  const cell2 = (amt,den) => amt? `${fR(amt)}<span class="sub">${fP(den?amt/den:null)}</span>` : '<span class="mut">—</span>';
+  const head = [['Bucket',''],['Allocated Cases','pf.cases'],['Allocated POS','pf.pos'],['Resolved POS','pf.posres'],['STAB POS','pf.stblpos'],['RB + NORM POS','pf.rbnormpos'],['Active PTPs','pf.ptp'],['MTD Connected','pf.contacted']];
+  const line = (name,b,r,ptp,conn,tot) => { r=r||z5; const [stab,rbn]=split(r);
+    const cells=[fI(b[0]), fR(b[1]), cell2(r[1],b[1]), cell2(stab,b[1]), cell2(rbn,b[1]), ptp, conn];
+    return `<tr class="${tot?'tot':''}"><td>${tot?'<b style="font-weight:500">Total</b>':`<span class="pf-bk">${esc(name)}</span>`}</td>${cells.map(c=>`<td class="r">${c}</td>`).join('')}</tr>`; };
+  const totB = rows.reduce((a,b)=>add(a,m.bk[b]),null)||z5;
+  const totR = rows.reduce((a,b)=>m.resBk[b]?add(a,m.resBk[b]):a,null);
+  const bktPtp = single? fI(m.ptp) : '<span class="mut" title="Bucket split of PTPs/connects is not in this pull; live API serves it via perBucket">—</span>';
+  const bktConn = single? fI(m.contacted) : '<span class="mut" title="Bucket split of PTPs/connects is not in this pull; live API serves it via perBucket">—</span>';
+  const perf = `<div class="pf-card"><div class="pf-card-h"><h3>Performance Summary <span class="hint">${scopeLabel(v)} · bucket level + overall · resolved ${rangeLbl()}</span></h3></div>
+    <div class="pf-scroll"><table class="pf-t"><thead><tr>${head.map(([l,k],i)=>`<th class="${i?'r':''}">${l}${k?' '+ib(k):''}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map(b=>line(b,m.bk[b],m.resBk[b],bktPtp,bktConn,false)).join('')}${line('',totB,totR,fI(m.ptp),fI(m.contacted),true)}</tbody></table></div></div>`;
+
+  /* waiver rollup — illustrative figures derived from the resolved book (waiver fields are not in this MIS pull) */
+  const wv = r => { r=r||z5; const cases=Math.round(nz(r[0])*0.18); const amt=nz(r[1])*0.028; const pen=amt*0.13; return [cases, amt, pen, amt? (amt-pen)/amt : null]; };
+  const wline = (name,r,tot) => { const [c,a,p,pct]=wv(r);
+    return `<tr class="${tot?'tot':''}"><td>${tot?'<b style="font-weight:500">Total</b>':`<span class="pf-bk">${esc(name)}</span>`}</td><td class="r">${fI(c)}</td><td class="r">${fR(a)}</td><td class="r">${fR(p)}</td><td class="r">${fP(pct)}</td></tr>`; };
+  const whead = [['Bucket',''],['Collected Cases','pf.wvcases'],['Collectable Amount (LP + LI)','pf.wvamt'],['Penal Collected','pf.wvpen'],['Waiver %','pf.wvpct']];
+  const waiver = `<div class="pf-card"><div class="pf-card-h"><h3>Waiver Summary <span class="hint">${scopeLabel(v)} · bucket level + overall · illustrative — waiver fields not in this pull</span></h3></div>
+    <div class="pf-scroll"><table class="pf-t"><thead><tr>${whead.map(([l,k],i)=>`<th class="${i?'r':''}">${l}${k?' '+ib(k):''}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map(b=>wline(b,m.resBk[b],false)).join('')}${wline('',totR,true)}</tbody></table></div>
+    <div class="pf-note">Live source: cops-svc waivers module (the list behind Additional Info → Waiver Requests), aggregated per bucket. Waiver % = (collectable − collected) ÷ collectable.</div></div>`;
+  return perf + waiver;
+}
 
 function connectivity(v,m){
   const P=meta();
@@ -282,17 +323,30 @@ function colsCases(){
     {l:'Bucket', f:r=>`<span class="pf-bk">${esc(r[1])}</span> <span class="mut">${r[2]}d</span>`},{l:'Tags', f:dash},{l:'Total Calls', k:'pf.edlfield', r:1, f:dash},{l:'Comments', f:dash},
     {l:'Last Dispo', k:'pf.edlfield', f:dash},{l:'Follow Up', k:'pf.edlfu', f:r=>r[7]?esc(r[7]):dash()},{l:'Multi Alloc', f:dash},
     {l:'PTP Amt', r:1, f:r=>r[8]?fRF(r[8]):dash()},{l:'Recovered MTD', r:1, f:r=>fRF(r[9])},{l:'Action', f:()=>act}];
-  const cc = P.kind==='cc';
+  if(P.kind==='loan') return [
+    /* Borrow x TC — exact column set & order from the Agent Portfolio Revamp sheet */
+    {l:'UUID', f:r=>mask8(r[0])},
+    {l:'Bucket', f:r=>`<span class="pf-bk">${esc(r[1])}</span>`},
+    {l:'User Phone', f:()=>'<span class="mut">••••••••</span>'},
+    {l:'Outcome', k:'pf.flow', f:r=>flowChip(r[3])},
+    {l:'POS', k:'pf.pos', r:1, f:r=>fRF(r[5])},
+    {l:'Overdue Amount', k:'pf.od', r:1, f:r=>fRF(r[4])},
+    {l:'Profile Type', f:r=>esc(r[6])},
+    {l:'Last Disposition', k:'pf.cat', f:r=>catChip(r[9])},
+    {l:'Last Disposition Date', k:'pf.dispdate', f:r=>r[9]&&r[9]!=='—'? esc(dispDate(r[0])) : dash()},
+    {l:'Follow-up Date', f:r=>r[10]?esc(r[10]):dash()},
+    {l:'Multi Allocation', f:r=>r[13]?'Multi':'Single'}];
   return [
     {l:'UUID', f:r=>mask8(r[0])},{l:'Agent Email', f:(r,c)=>tc(c)},{l:'User Name', f:()=>'<span class="mut">••••••</span>'},{l:'User Phone', f:()=>'<span class="mut">••••••••</span>'},
     {l:'Category', k:'pf.cat', f:r=>catChip(r[9])},{l:'Outcome', f:r=>flowChip(r[3])},
-    ...(cc? [{l:'Overdue Amt', k:'pf.ccod', r:1, f:r=>fRF(r[14])},{l:'Remaining Bill', k:'pf.rba', r:1, f:r=>fRF(r[4])},{l:'Min Due', r:1, f:r=>fRF(r[5])},{l:'POS', k:'pf.pos', r:1, f:r=>fRF(r[6])}]
-          : [{l:'Overdue Amt', k:'pf.od', r:1, f:r=>fRF(r[4])},{l:'POS', k:'pf.pos', r:1, f:r=>fRF(r[5])}]),
-    {l:'Profile Type', f:r=>esc(r[cc?7:6])},{l:'Bucket', f:r=>`<span class="pf-bk">${esc(r[1])}</span>`},{l:'Tags', f:dash},
+    {l:'Overdue Amt', k:'pf.ccod', r:1, f:r=>fRF(r[14])},{l:'Remaining Bill', k:'pf.rba', r:1, f:r=>fRF(r[4])},{l:'Min Due', r:1, f:r=>fRF(r[5])},{l:'POS', k:'pf.pos', r:1, f:r=>fRF(r[6])},
+    {l:'Profile Type', f:r=>esc(r[7])},{l:'Bucket', f:r=>`<span class="pf-bk">${esc(r[1])}</span>`},{l:'Tags', f:dash},
     {l:'Total Calls', k:'pf.totalcalls', r:1, f:r=>fI(r[11])},{l:'Comments', f:dash},
-    {l:cc?'Best Dispo':'Last Dispo', k:cc?'pf.bdisp':'pf.ldisp', f:r=>esc(r[8]||'—')},{l:'Follow Up', f:r=>r[10]?esc(r[10]):dash()},
+    {l:'Best Dispo', k:'pf.bdisp', f:r=>esc(r[8]||'—')},{l:'Follow Up', f:r=>r[10]?esc(r[10]):dash()},
     {l:'Multi Alloc', f:r=>r[13]?'Multi':'Single'},{l:'Action', f:()=>act}];
 }
+/* deterministic illustrative date for the prototype (live field: lastDispositionUpdate) */
+function dispDate(uuid){ let h=0; for(const ch of String(uuid)) h=(h*31+ch.charCodeAt(0))>>>0; return `${6+(h%15)} Nov`; }
 
 /* ---------- TL / SUPERVISOR MAIN: same business metrics as the TC view, aggregated ---------- */
 function teamCols(){
