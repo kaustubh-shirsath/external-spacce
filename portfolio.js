@@ -118,7 +118,7 @@ Object.assign(INFO, {
 function render(){
   const root=document.getElementById('pfRoot'); if(!root) return;
   const v=view();
-  root.innerHTML = head(v) + kpis(v) + tabs(v) + `<div class="pf-body">${S.tab==='summary'? summary(v) : (v.mode==='tc'? cases(v) : team(v))}</div>`;
+  root.innerHTML = head(v) + tabs(v) + `<div class="pf-body">${S.tab==='summary'? summary(v) : (v.mode==='tc'? cases(v) : team(v))}</div>`;
   const u=document.getElementById('pfUser'); const D=data();
   if(u) u.innerHTML = `<span class="avatar"></span>${S.role==='tc'? tcLabel(D.persona[0]) : S.role==='tl'? tlLabel(D.persona[1]) : rn().sup+' '+meta().sup}`;
 }
@@ -173,19 +173,6 @@ function datePop(){
     <h4>Custom</h4>
     <div class="pf-dates"><label>From<input type="date" id="pfFrom" min="${iso(st)}" max="${iso(LAST)}" value="${iso(S.from)}"></label><label>To<input type="date" id="pfTo" min="${iso(st)}" max="${iso(LAST)}" value="${iso(S.to)}"></label></div>
     <div class="acts"><span class="pf-hint">Data available ${dl(st)} – ${dl(LAST)}</span><button class="pf-btn sm pri" onclick="pf.rangeApply()">Apply</button></div></div>`;
-}
-
-/* ---------- KPI strip ---------- */
-function kpis(v){
-  const m=M(v.codes), P=meta(), cc=P.kind==='cc', edl=P.kind==='edl';
-  const tiles = [
-    {l:'Total Cases', k:'pf.cases', v:fI(m.cases), s: v.mode==='tc'? `${bktRange(v.codes)} · as of 20 Nov` : `${unitTC(v.codes.length)} · ${bktRange(v.codes)}`},
-    cc? {l:'Remaining Bill', k:'pf.rba', v:fR(m.od), s:`Min due ${fR(m.e1)} · POS ${fR(m.pos)}`} : {l:'Total POS', k:'pf.pos', v:fR(m.pos), s:`Overdue ${fR(m.od)} · 1 EMI ${fR(m.e1)}`},
-    {l:'Cases Resolved', k:'pf.res', v:`${fI(m.res)} <span class="pf-pill nt">${fP(m.resPct)}</span>`, s: (cc? `Min due ${fI(m.mindue)} · Full due ${fI(m.full)}` : `Stab ${fI(m.stbl)} · Norm ${fI(m.norm)} · RB ${fI(m.rb)}`) + ` · ${rangeLbl()}`},
-    {l:'POS Resolved', k:'pf.posres', v:`${fR(m.resPos)} <span class="pf-pill nt">${fP(m.posResPct)}</span>`, s:`of ${fR(m.pos)} POS · ${rangeLbl()}`},
-    edl? {l:'Recovered', k:'pf.rec', v:fR(m.rec), s:`${rangeLbl()} · active PTP ${fI(m.ptp)} as of ${dl(S.to)}`} : {l:'Connected Calls', k:'pf.conncalls', v:fI(m.conn), s:`of ${fI(m.calls)} dialled · ${rangeLbl()} · active PTP ${fI(m.ptp)} as of ${dl(S.to)}`},
-  ];
-  return `<div class="pf-kpis"><dl>${tiles.map(t=>`<div class="pf-kpi"><dt>${t.l} ${ib(t.k)}</dt><dd>${t.v}</dd><div class="s">${esc(t.s)}</div></div>`).join('')}</dl></div>`;
 }
 
 /* ---------- tabs + date filter ---------- */
