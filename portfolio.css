@@ -267,3 +267,26 @@ body{background:#fff;color:var(--g900)}
 .pf-lnk:hover{text-decoration:underline}
 .pf-kpi dd .pf-pill{font-size:11.5px}
 @media(max-width:760px){.pf-tabs-r{width:100%;justify-content:space-between}}
+
+/* ---- v4: product tabs, case filters, uuid link ---- */
+.pf-ptabs{display:flex;gap:6px;padding:10px 16px 0;border-bottom:1px solid var(--g200);overflow-x:auto}
+.pf-ptabs button{display:flex;align-items:center;gap:7px;font-size:13.5px;font-weight:500;color:var(--g600);padding:8px 14px;border:1px solid transparent;border-bottom:none;border-radius:8px 8px 0 0;margin-bottom:-1px;white-space:nowrap}
+.pf-ptabs button:hover{color:var(--g900);background:var(--g50)}
+.pf-ptabs button.on{background:#fff;color:var(--in700);border-color:var(--g200);border-bottom:1px solid #fff}
+.pf-ptabs .dot{width:8px;height:8px;border-radius:50%}
+.pf-ptabs .c{font-weight:400;color:var(--g500);font-size:12.5px}
+.pf-ptabs button.on .c{color:var(--in600)}
+.pf-card > .pf-tools{padding:10px 12px;border-bottom:1px solid var(--g200)}
+.pf-card > .pf-tools .pf-search{margin-left:auto;width:250px}
+.pf-flt{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--g300);border-radius:6px;padding:0 4px 0 9px;font-size:12px;color:var(--g500);background:#fff;height:30px}
+.pf-flt.on{border-color:var(--in500);background:var(--in50);color:var(--in700)}
+.pf-flt select{border:none;background:transparent;font-size:12px;color:var(--g900);font-weight:500;padding:4px 2px;cursor:pointer;outline:none}
+.pf-uuid{color:var(--in600);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;cursor:pointer;text-decoration:underline;text-decoration-color:var(--in200);text-underline-offset:2px}
+.pf-uuid:hover{color:var(--in700);text-decoration-color:var(--in600)}
+.pf-t td.stk .sub{display:block;margin-left:0}
+.pf-t tr.sub td{background:#FCFCFD;font-weight:500}
+.pf-t th.sort{cursor:pointer;user-select:none}
+.pf-t th .ar{margin-left:4px;color:var(--g400);font-size:10px}
+.pf-t th.sorted .ar{color:var(--in600)}
+.pf-pager .pg button:disabled{opacity:.35;cursor:default}
+@media (max-width:760px){ .pf-card > .pf-tools .pf-search{width:100%;margin-left:0} }
