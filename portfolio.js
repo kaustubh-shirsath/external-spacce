@@ -1,12 +1,12 @@
 /* =========================================================================
-   Agent Portfolio v4 — per the "Agent Portfolio Revamp" sheet.
+   Agent Portfolio v5 — per the "Agent Portfolio Revamp" sheet.
    Product tabs: Borrow · CC · EDI · EDL (case count in brackets).
    TC:  Cases (UUID-level, filters, search, sort, pagination) + Summary (summary matrix).
    TL:  Performance Summary + Waiver Summary, one row per TC.
    Sup: Performance Summary + Waiver Summary, one row per TL.
    EDI: daily-instalment book → DPD bands; Daily Summary + MTD Summary (DPD-wise average).
-   Data: window.PF_DATA (portfolio-data.js) — real, masked, as of 20 Nov 2026.
-   EDI, waiver, CC cycle split, names/phones and dates marked "illustrative" are generated.
+   Data: team shape and case counts are real (6 Nov – 5 Dec 2026 cycle, coded). ₹ / rates scaled per case from
+   window.PF_DATA (portfolio-data.js, real masked, 20 Nov 2026). EDI daily, waiver, names/phones/dates are generated.
    ========================================================================= */
 (function(){
 const D0 = window.PF_DATA;
@@ -14,15 +14,15 @@ const LAST = 20;
 const BKT_LOAN = ['Bkt 0','Bkt 1','Bkt 2','Bkt 3','Bkt 4','Bkt 5','Bkt 6','Bkt 6+'];
 const BKT_EDL = ['SMA - 0','SMA - 1','SMA - 2','SS - 1','SS - 2','SS - 3','180+'];
 const DPD_EDI = ['DPD 1–7','DPD 8–15','DPD 16–30','DPD 31–60','DPD 61–90','DPD 90+'];
-/* CC due dates in this prototype (illustrative split) — filter offers 1–31 */
-const CC_CYC = [['Due 5',.30],['Due 10',.25],['Due 15',.25],['Due 25',.20]];
-const CC_DUE = [5,10,15,25];
+/* CC due dates — share of CC cases by bill due day, 6 Nov – 5 Dec 2026 cycle (top 7 days). Filter offers 1–31 */
+const CC_CYC = [['Due 1',.06],['Due 5',.35],['Due 9',.14],['Due 10',.04],['Due 15',.05],['Due 18',.21],['Due 28',.15]];
+const CC_DUE = CC_CYC.map(([l])=>+l.slice(4));
 const F0 = () => ({multi:'', outcome:'', fu:null, paid:null, due:[]});
 const PM = {
-  borrow:{label:'Borrow', color:'#2563EB', kind:'loan', bkts:BKT_LOAN, start:6, cyc:'Cycle 6 Nov → 5 Dec', sup:'S1'},
-  cc:{label:'CC', color:'#059669', kind:'cc', bkts:BKT_LOAN, start:1, cyc:'Month from 1 Nov', sup:'S2'},
-  edi:{label:'EDI', color:'#D97706', kind:'edi', bkts:DPD_EDI, start:1, cyc:'Month from 1 Nov · daily allocation', sup:'S3'},
-  edl:{label:'EDL', color:'#7C3AED', kind:'edl', bkts:BKT_EDL, start:8, cyc:'Bank cycle 8 Nov → 7 Dec', sup:'Z1'},
+  borrow:{label:'Borrow', color:'#2563EB', kind:'loan', bkts:BKT_LOAN, start:6, cyc:'Cycle 6 Nov → 5 Dec'},
+  cc:{label:'CC', color:'#059669', kind:'cc', bkts:BKT_LOAN, start:1, cyc:'Month from 1 Nov'},
+  edi:{label:'EDI', color:'#D97706', kind:'edi', bkts:DPD_EDI, start:1, cyc:'Month from 1 Nov · daily allocation'},
+  edl:{label:'EDL', color:'#7C3AED', kind:'edl', bkts:BKT_LOAN, start:6, cyc:'Cycle 6 Nov → 5 Dec'},
 };
 
 /* ---------- seeded helpers (illustrative fields) ---------- */
@@ -34,20 +34,93 @@ const LN=['Sharma','Patel','Reddy','Nair','Khan','Singh','Iyer','Das','Joshi','G
 const maskName = u => { const f=FN[hash(u+'f')%FN.length], l=LN[hash(u+'l')%LN.length]; return `${f[0]}${'•'.repeat(f.length-1)} ${l}`; };
 const phone4 = u => String(1000+hash(u+'p')%9000);
 
-/* ---------- EDI: generated (no EDI pull yet) ---------- */
+/* ---------- Team shape: real, 6 Nov – 5 Dec 2026 cycle (allocation_tele_calling via Superset) ----------
+   Supervisor → TL → TC counts, TCs with no TL, TCs and cases per bucket are real. People are coded, not named.
+   ₹ amounts, resolution and PTP / connected rates are scaled per case from the earlier real masked pull (portfolio-data.js). */
+const SHAPE = {
+  borrow:{ sups:[
+      {id:'S5', tls:[['K',20]], direct:1},
+      {id:'S2', tls:[['D',13],['E',14]], direct:2},
+      {id:'S3', tls:[['F',9],['G',12]], direct:0},
+      {id:'S4', tls:[['H',13],['I',2],['J',16]], direct:3},
+      {id:'S1', tls:[['A',15],['B',10],['C',10]], direct:3}],
+    bk:[['Bkt 0',20,10983],['Bkt 1',22,6136],['Bkt 2',18,5653],['Bkt 3',20,6054],['Bkt 4',17,5422],['Bkt 5',14,4594],['Bkt 6',10,3979],['Bkt 6+',34,36054]] },
+  cc:{ sups:[{id:'S5', tls:[['L',19],['M',9]], direct:0}],
+    bk:[['Bkt 0',28,11120],['Bkt 1',3,1071],['Bkt 2',2,15],['Bkt 3',2,16],['Bkt 4',2,12],['Bkt 5',2,5]] },
+  edi:{ sups:[{id:'S3', tls:[['G',2]], direct:1},{id:'S4', tls:[['I',1]], direct:0}], cases:{G01:376, G02:305, S3D1:61, I01:1} },
+  edl:{ sups:[{id:'S6', tls:[['N',13],['O',12],['P',9],['Q',7],['R',6]], direct:3},{id:'S7', tls:[], direct:1}],
+    bk:[['Bkt 0',13,819],['Bkt 1',14,780],['Bkt 2',17,1911],['Bkt 3',30,60913],['Bkt 4',4,8],['Bkt 5',5,6],['Bkt 6',10,10],['Bkt 6+',27,2806]] },
+};
+const EDL_MAP = {'SMA - 0':'Bkt 0','SMA - 1':'Bkt 1','SMA - 2':'Bkt 2','SS - 1':'Bkt 3','SS - 2':'Bkt 4','SS - 3':'Bkt 5','180+':'Bkt 6'};
+const hexId = R => Math.floor(R()*0xffffffff).toString(16).padStart(8,'0');
+function teamCodes(sh){
+  const tls=[], tcs={}, order=[];
+  sh.sups.forEach(s=>{ s.tls.forEach(([id,n])=>{ tls.push({id, sup:s.id, tcs:n}); for(let i=1;i<=n;i++){ const c=id+String(i).padStart(2,'0'); tcs[c]={tl:id, sup:s.id, b:{}}; order.push(c); } });
+    for(let i=1;i<=s.direct;i++){ const c=s.id+'D'+i; tcs[c]={tl:null, sup:s.id, b:{}}; order.push(c); } });
+  return {tls, tcs, order};
+}
+/* per-case economics and resolution per bucket, from the old real pull; missing buckets borrow the nearest lower one */
+function econOf(p, old){
+  const mb = b => p==='edl' ? (EDL_MAP[b]||b) : b, al={}, rs={}, dayW={};
+  Object.values(old.tcs).forEach(t=>Object.entries(t.b).forEach(([b,v])=>al[mb(b)]=add(al[mb(b)],v)));
+  Object.values(old.res||{}).forEach(bb=>Object.entries(bb).forEach(([b,days])=>Object.entries(days).forEach(([d,v])=>{ rs[mb(b)]=add(rs[mb(b)],v); dayW[d]=nz(dayW[d])+nz(v[0]); })));
+  const out={}; let last=null;
+  BKT_LOAN.forEach((b,i)=>{
+    const a=al[b], r=rs[b];
+    if(a && a[0]){ const n=a[0]; const rn=r?nz(r[0]):0;
+      last={i, pos:a[1]/n, od:a[2]/n, one:a[3]/n, paid:a[4]/n, rr: Math.max(.02, rn/n), rpos: rn? r[1]/rn : a[1]/n,
+            sp: rn? [nz(r[2])/rn, nz(r[3])/rn] : [.6,.3]}; out[b]=last; }
+    else if(last){ const g=i-last.i; out[b]=Object.assign({}, last, {od:last.od*(1+.25*g), rr:Math.max(.02,last.rr*Math.pow(.6,g))}); }
+  });
+  BKT_LOAN.forEach(b=>{ if(!out[b]) out[b]=out[Object.keys(out)[0]]; });
+  let conn=0, ptp=0, n=0; Object.entries(old.snap||{}).forEach(([c,days])=>{ const s=days[LAST]; if(s){ conn+=nz(s.s[0]); ptp+=nz(s.s[1]); } n+=Object.values(old.tcs[c]?.b||{}).reduce((x,v)=>x+v[0],0); });
+  return {bk:out, dayW, cr: n? conn/n : .28, pr: n? ptp/n : .02};
+}
+function buildTeam(p){
+  const sh=SHAPE[p], old=D0[p], P=PM[p], R=rng(hash(p)+11), cc=p==='cc';
+  const {tls, tcs, order} = teamCodes(sh);
+  const E0 = econOf(p, old), econ=E0.bk;
+  let ptr=0;
+  sh.bk.forEach(([b,n,total])=>{
+    const pick=[]; for(let i=0;i<n;i++){ pick.push(order[ptr%order.length]); ptr++; }
+    const w=pick.map(()=>.55+R()*.9), ws=w.reduce((a,x)=>a+x,0), e=econ[b], j=()=>.85+R()*.3;
+    pick.forEach((c,i)=>{ const k=Math.max(1,Math.round(total*w[i]/ws)); tcs[c].b[b]=[k, k*e.pos*j(), k*e.od*j(), k*e.one*j(), k*e.paid*j()]; });
+  });
+  const days=[]; for(let d=P.start; d<=LAST; d++) days.push(d);
+  const dw0=days.map(d=>nz(E0.dayW[d])+.5), dws=dw0.reduce((a,x)=>a+x,0), dw=dw0.map(x=>x/dws);
+  const res={}, snap={};
+  Object.entries(tcs).forEach(([c,t])=>{
+    res[c]={}; snap[c]={}; let cases=0;
+    Object.entries(t.b).forEach(([b,v])=>{ cases+=v[0]; const e=econ[b]; const n=Math.round(v[0]*Math.min(.95,e.rr*(.7+R()*.6))); if(!n) return; res[c][b]={}; let left=n;
+      days.forEach((d,i)=>{ let x = i===days.length-1 ? left : Math.min(left, Math.round(n*dw[i]*(.6+R()*.8))); left-=x; if(x<=0) return;
+        const pos=x*e.rpos*(.85+R()*.3), a=Math.round(x*e.sp[0]);
+        res[c][b][d] = cc ? [x,pos,a,x-a] : (()=>{ const nm=Math.min(x-a,Math.round(x*e.sp[1])); return [x,pos,a,nm,x-a-nm]; })(); }); });
+    const cr=E0.cr*(.75+R()*.5), pr=E0.pr*(.6+R()*.8);
+    days.forEach((d,i)=>{ const f=Math.pow((i+1)/days.length,.7); snap[c][d]={c:{}, s:[Math.round(cases*cr*f), Math.round(cases*pr*(.7+.3*f)),0,0]}; });
+  });
+  /* persona TC = TC under a TL whose case count is nearest the product median */
+  const tot = c => Object.values(tcs[c].b).reduce((x,v)=>x+v[0],0);
+  const withTL = order.filter(c=>tcs[c].tl && tot(c)>0), sorted=withTL.map(tot).sort((a,b)=>a-b), med=sorted[Math.floor(sorted.length/2)];
+  const pc = withTL.reduce((best,c)=>Math.abs(tot(c)-med)<Math.abs(tot(best)-med)?c:best, withTL[0]);
+  /* persona case list: the old real sample rows, resampled to the persona's real case count and buckets */
+  const pb=[]; Object.entries(tcs[pc].b).forEach(([b,v])=>{ for(let i=0;i<v[0];i++) pb.push(b); });
+  const R2=rng(hash(p)+5), src=old.rows;
+  const rows = pb.map((b,i)=>{ const r=src[i%src.length].slice(); r[0]=hexId(R2); r[1]=b; return r; });
+  return {start:P.start, days, tls, tcs, res, snap, persona:[pc, tcs[pc].tl, tcs[pc].sup], rows, rowsTotal:rows.length};
+}
+
+/* ---------- EDI: real team shape and cycle case counts; daily DPD-band numbers are generated ---------- */
 (function genEDI(){
-  if(D0.edi) return;
-  const R=rng(42), tls=[{id:'A',tcs:8},{id:'B',tcs:7}], tcs={}, daily={};
-  const base=[34,22,16,10,5,7], avgPos=[62000,58000,54000,51000,47000,44000], rate=[.34,.21,.13,.07,.045,.025];
-  tls.forEach(t=>{ for(let i=1;i<=t.tcs;i++){ const c=t.id+String(i).padStart(2,'0'); tcs[c]={tl:t.id}; daily[c]={}; const sk=.75+R()*.5;
-    for(let d=1; d<=LAST; d++){ daily[c][d]={}; DPD_EDI.forEach((b,k)=>{ const a=Math.round(base[k]*sk*(.85+R()*.3)); const pos=a*avgPos[k]*(.9+R()*.2); const res=Math.round(a*rate[k]*(.6+R()*.8));
-      daily[c][d][b]=[a, pos, res, res*avgPos[k]*(.85+R()*.3), Math.round(a*(.08+R()*.1)), Math.round(a*(.32+R()*.22))]; }); } } });
-  const persona=['A03','A'], rows=[], R2=rng(7);
+  const R=rng(42), sh=SHAPE.edi, {tls, tcs} = teamCodes(sh), daily={};
+  const share=[.34,.22,.16,.1,.08,.1], avgPos=[62000,58000,54000,51000,47000,44000], rate=[.34,.21,.13,.07,.045,.025];
+  Object.keys(tcs).forEach(c=>{ const cyc=sh.cases[c]||0; daily[c]={};
+    for(let d=1; d<=LAST; d++){ daily[c][d]={}; DPD_EDI.forEach((b,k)=>{ const a=Math.round(cyc*.35*share[k]*(.85+R()*.3)); const pos=a*avgPos[k]*(.9+R()*.2); const res=Math.round(a*rate[k]*(.6+R()*.8));
+      daily[c][d][b]=[a, pos, res, res*avgPos[k]*(.85+R()*.3), Math.round(a*(.08+R()*.1)), Math.round(a*(.32+R()*.22))]; }); } });
+  const pc='G01', persona=[pc,'G','S3'], rows=[], R2=rng(7);
   const dpdOf = k => [[1,7],[8,15],[16,30],[31,60],[61,90],[91,140]][k];
-  DPD_EDI.forEach((b,k)=>{ const n=Math.round(base[k]*1.2); for(let i=0;i<n;i++){ const [lo,hi]=dpdOf(k); const dpd=lo+Math.floor(R2()*(hi-lo+1)); const emi=Math.round((300+R2()*1200)/10)*10;
-    const u=Math.floor(R2()*0xffffffff).toString(16).padStart(8,'0'); rows.push([u,dpd,R2()<rate[k]?'PAID':'FWD',Math.round(avgPos[k]*(.5+R2())),emi*dpd,emi,['kirana','self-employed','salaried','merchant'][Math.floor(R2()*4)]]); } });
-  const tot = DPD_EDI.reduce((s,b)=>s+daily[persona[0]][LAST][b][0],0);
-  D0.edi = {tls, tcs, daily, persona, rows, rowsTotal: tot};
+  DPD_EDI.forEach((b,k)=>{ const n=daily[pc][LAST][b][0]; for(let i=0;i<n;i++){ const [lo,hi]=dpdOf(k); const dpd=lo+Math.floor(R2()*(hi-lo+1)); const emi=Math.round((300+R2()*1200)/10)*10;
+    rows.push([hexId(R2),dpd,R2()<rate[k]?'PAID':'FWD',Math.round(avgPos[k]*(.5+R2())),emi*dpd,emi,['kirana','self-employed','salaried','merchant'][Math.floor(R2()*4)]]); } });
+  D0.edi = {tls, tcs, daily, persona, rows, rowsTotal: rows.length};
 })();
 
 /* ---------- state ---------- */
@@ -76,20 +149,25 @@ const kind = () => meta().kind;
 const isEDI = () => kind()==='edi';
 const allCodes = () => Object.keys(data().tcs).sort();
 const tlOf = c => data().tcs[c].tl;
+const supOf = c => data().tcs[c].sup;
+const mySup = () => data().persona[2];
+const supCodes = () => allCodes().filter(c=>supOf(c)===mySup());
+const myTLs = () => data().tls.filter(t=>t.sup===mySup());
+const directCodes = () => supCodes().filter(c=>!tlOf(c));
 const codesOfTL = tl => allCodes().filter(c=>tlOf(c)===tl);
-const tcLabel = c => `${kind()==='edl'?'Agent':'TC'} ${c}`;
-const tlLabel = t => `${kind()==='edl'?'Mentor':'TL'} ${t}`;
-const unitTC = n => `${n} ${kind()==='edl' ? (n===1?'agent':'agents') : (n===1?'TC':'TCs')}`;
+const tcLabel = c => `TC ${c}`;
+const tlLabel = t => t ? `TL ${t}` : 'No TL';
+const unitTC = n => `${n} ${n===1?'TC':'TCs'}`;
 
 function view(){
   const D=data();
   if(S.drillTC) return {mode:'tc', codes:[S.drillTC], tl:tlOf(S.drillTC)};
   if(S.role==='tc') return {mode:'tc', codes:[D.persona[0]], tl:D.persona[1]};
   if(S.role==='tl' || S.drillTL){ const tl=S.drillTL||D.persona[1]; return {mode:'tl', tl, codes:filtSel(codesOfTL(tl))}; }
-  return {mode:'sup', codes:filtSel(allCodes())};
+  return {mode:'sup', codes:filtSel(supCodes())};
 }
 function filtSel(codes){ return S.sel ? codes.filter(c=>S.sel.has(c)) : codes; }
-function scopeCodes(){ const D=data(); if(S.role==='tl' || S.drillTL) return codesOfTL(S.drillTL||D.persona[1]); return allCodes(); }
+function scopeCodes(){ const D=data(); if(S.role==='tl' || S.drillTL) return codesOfTL(S.drillTL||D.persona[1]); return supCodes(); }
 const defTab = mode => mode==='tc' ? 'cases' : (isEDI()? 'daily' : 'perf');
 
 /* ---------- aggregation: Borrow / CC / EDL ---------- */
@@ -99,11 +177,10 @@ function M(codes){
   codes.forEach(c=>{
     Object.entries(D.tcs[c].b).forEach(([b,v])=>{ bk[b]=add(bk[b],v); base=add(base,v); });
     Object.entries((D.res||{})[c]||{}).forEach(([b,days])=>Object.entries(days).forEach(([d,v])=>{ d=+d; if(d<f||d>t) return; rb[b]=add(rb[b],v); res=add(res,v); }));
-    if(!edl){ const sn=((D.snap||{})[c]||{})[t]; if(sn){ contacted+=nz(sn.s[0]); ptp+=nz(sn.s[1]); } }
-    else { const dd=(D.day||{})[c]||{}; let k=t; while(k>=P.start && !dd[k]) k--; if(dd[k]) ptpE+=nz(dd[k][1]); }
+    const sn=((D.snap||{})[c]||{})[t]; if(sn){ contacted+=nz(sn.s[0]); ptp+=nz(sn.s[1]); }
   });
   base = base || [0,0,0,0,0]; res = res || (cc?[0,0,0,0]:[0,0,0,0,0]);
-  return {codes, bk, resBk:rb, base, res, cases:base[0], pos:base[1], ptp: edl? ptpE : ptp, conn: edl? null : contacted};
+  return {codes, bk, resBk:rb, base, res, cases:base[0], pos:base[1], ptp, conn: contacted};
 }
 /* one Performance Summary line: b = allocation array, r = resolution array */
 function perfVals(b,r,ptp,conn){
@@ -145,7 +222,7 @@ function perfCols(){
     {k:'resPos', l:'Resolved POS', i:'pf.posres', f:v=>amtPct(v.resPos,v.pos)}];
   if(k==='cc') c.push({k:'mdPos', l:'Min Due', i:'pf.mindue', f:v=>amtPct(v.mdPos,v.pos)},{k:'fdPos', l:'Full Due', i:'pf.fulldue', f:v=>amtPct(v.fdPos,v.pos)},{k:'stPos', l:'STAB', i:'pf.ccstab', f:v=>amtPct(v.stPos,v.pos)});
   else c.push({k:'stPos', l:'STAB POS', i:'pf.stblpos', f:v=>amtPct(v.stPos,v.pos)},{k:'rnPos', l:'Rollback + NORM POS', i:'pf.rbnormpos', f:v=>amtPct(v.rnPos,v.pos)});
-  c.push({k:'ptp', l:'Active PTPs', i:'pf.ptp', f:v=>fI(v.ptp)},{k:'conn', l:'MTD Connected', i:kind()==='edl'?'pf.edlfield':'pf.contacted', f:v=>v.conn==null?MUT():fI(v.conn)});
+  c.push({k:'ptp', l:'Active PTPs', i:'pf.ptp', f:v=>fI(v.ptp)},{k:'conn', l:'MTD Connected', i:'pf.contacted', f:v=>v.conn==null?MUT():fI(v.conn)});
   return c;
 }
 const WV_COLS = [
@@ -180,7 +257,7 @@ function render(){
   else body = teamSummary(v);
   root.innerHTML = head(v) + productTabs() + subTabs(v) + `<div class="pf-body">${body}</div>`;
   const u=document.getElementById('pfUser'); const D=data();
-  if(u) u.innerHTML = `<span class="avatar"></span>${S.role==='tc'? tcLabel(D.persona[0]) : S.role==='tl'? tlLabel(D.persona[1]) : 'Supervisor '+meta().sup}`;
+  if(u) u.innerHTML = `<span class="avatar"></span>${S.role==='tc'? tcLabel(D.persona[0]) : S.role==='tl'? tlLabel(D.persona[1]) : 'Supervisor '+D.persona[2]}`;
 }
 window.pfRender = render;
 function validTab(v){ const ok = v.mode==='tc' ? ['cases','summary'] : (isEDI()? ['daily','mtd'] : ['perf','waiver']); return ok.includes(S.tab); }
@@ -189,18 +266,18 @@ function validTab(v){ const ok = v.mode==='tc' ? ['cases','summary'] : (isEDI()?
 function head(v){
   const D=data();
   let sub, crumbs='';
-  if(v.mode==='tc') sub = S.drillTC ? `${tcLabel(v.codes[0])} · ${tlLabel(v.tl)}` : 'Collection agent dashboard';
+  if(v.mode==='tc') sub = S.drillTC ? `${tcLabel(v.codes[0])} · ${v.tl? tlLabel(v.tl) : 'reports to Supervisor '+supOf(v.codes[0])}` : 'Collection agent dashboard';
   else if(v.mode==='tl') sub = `Team lead dashboard · ${tlLabel(v.tl)} · ${unitTC(codesOfTL(v.tl).length)}`;
-  else sub = `Supervisor dashboard · ${D.tls.length} ${kind()==='edl'?'mentors':'TLs'} · ${unitTC(allCodes().length)}`;
+  else { const dn=directCodes().length; sub = `Supervisor dashboard · ${myTLs().length} ${myTLs().length===1?'TL':'TLs'} · ${unitTC(supCodes().length)}${dn?` (${dn} with no TL)`:''}`; }
   if(S.drillTC || S.drillTL){
     const parts=[`<a onclick="pf.home()">${S.role==='sup' ? 'All TLs' : 'My Team'}</a>`];
-    if(S.role==='sup'){ const tl=S.drillTL||tlOf(S.drillTC); parts.push(S.drillTC? `<a onclick="pf.drillTL('${tl}')">${tlLabel(tl)}</a>` : `<span>${tlLabel(tl)}</span>`); }
+    if(S.role==='sup' && (S.drillTL||tlOf(S.drillTC))){ const tl=S.drillTL||tlOf(S.drillTC); parts.push(S.drillTC? `<a onclick="pf.drillTL('${tl}')">${tlLabel(tl)}</a>` : `<span>${tlLabel(tl)}</span>`); }
     if(S.drillTC) parts.push(`<span>${tcLabel(S.drillTC)}</span>`);
     crumbs = `<div class="pf-crumb">${parts.join('<span>/</span>')}</div>`;
   }
   const roles = `<div class="pf-roles" title="Prototype: switch the logged-in role"><span class="lbl">VIEW AS</span>${['tc','tl','sup'].map(r=>`<button class="${S.role===r?'on':''}" onclick="pf.role('${r}')">${{tc:'TC',tl:'TL',sup:'Supervisor'}[r]}</button>`).join('')}</div>`;
   const selN = S.sel? S.sel.size : 0;
-  const selBtn = v.mode!=='tc' ? `<div class="pf-dd"><button class="pf-ddbtn ${selN?'dark':''}" onclick="pf.pop(event,'sel')">${selN? `${selN} selected <span class="cnt">${selN}</span>` : `Select ${kind()==='edl'?'agents':'TCs'}`}<span class="chev"></span></button>${S.pop==='sel'? selPop():''}</div>` : '';
+  const selBtn = v.mode!=='tc' ? `<div class="pf-dd"><button class="pf-ddbtn ${selN?'dark':''}" onclick="pf.pop(event,'sel')">${selN? `${selN} selected <span class="cnt">${selN}</span>` : `Select TCs`}<span class="chev"></span></button>${S.pop==='sel'? selPop():''}</div>` : '';
   const info = `<div class="pf-dd"><button class="pf-ddbtn dark" onclick="pf.pop(event,'info')">Additional Info<span class="chev"></span></button>${S.pop==='info'? infoPop():''}</div>`;
   return `<div class="pf-head"><div class="pf-title"><div class="pf-ico">${ICON}</div><div>${crumbs}<h2>My Portfolio - Collection</h2><p>${esc(sub)}</p></div></div><div class="pf-head-r">${roles}${selBtn}${info}</div></div>`;
 }
@@ -221,15 +298,16 @@ function subTabs(v){
 }
 function selPop(){
   const on=c=>!S.sel||S.sel.has(c); let body='';
-  if(S.role==='sup' && !S.drillTL){ data().tls.forEach(t=>{ body+=`<div class="grp">${tlLabel(t.id)}</div>` + codesOfTL(t.id).map(c=>`<label><input type="checkbox" data-c="${c}" ${on(c)?'checked':''}> ${tcLabel(c)}</label>`).join(''); }); }
+  if(S.role==='sup' && !S.drillTL){ const box=c=>`<label><input type="checkbox" data-c="${c}" ${on(c)?'checked':''}> ${tcLabel(c)}</label>`; myTLs().forEach(t=>{ body+=`<div class="grp">${tlLabel(t.id)}</div>` + codesOfTL(t.id).map(box).join(''); }); if(directCodes().length) body+=`<div class="grp">No TL (reports to supervisor)</div>`+directCodes().map(box).join(''); }
   else body = scopeCodes().map(c=>`<label><input type="checkbox" data-c="${c}" ${on(c)?'checked':''}> ${tcLabel(c)}</label>`).join('');
-  return `<div class="pf-pop" onclick="event.stopPropagation()" id="pfSelPop"><h4>Show ${kind()==='edl'?'agents':'TCs'}</h4>${body}<div class="acts"><button class="pf-btn sm" onclick="pf.selAll()">Clear</button><button class="pf-btn sm pri" onclick="pf.selApply()">Apply</button></div></div>`;
+  return `<div class="pf-pop" onclick="event.stopPropagation()" id="pfSelPop"><h4>Show TCs</h4>${body}<div class="acts"><button class="pf-btn sm" onclick="pf.selAll()">Clear</button><button class="pf-btn sm pri" onclick="pf.selApply()">Apply</button></div></div>`;
 }
 function infoPop(){
   return `<div class="pf-pop" onclick="event.stopPropagation()" style="width:340px">
    <h4>Data in this prototype</h4>
-   <p>Borrow, CC, EDL: real masked aggregates, portfolio as of <b>20 Nov 2026</b>. Date filter drives resolution (left FWD in the dates, still resolved on the end date); PTP / connected are as of the end date.</p>
-   <p><b>Illustrative</b> (generated, for layout only): all EDI numbers, waiver figures, CC due-date split, names, phones, disposition / last-paid dates.</p>
+   <p><b>Real (6 Nov – 5 Dec 2026 cycle):</b> supervisor → TL → TC structure, TCs with no TL, TCs and cases per bucket, cases per TC, CC due-date mix. People are coded, not named.</p>
+   <p><b>Scaled from real per-case figures:</b> ₹ amounts, resolution, PTPs, connected (Borrow, CC, EDL). Shown as of <b>20 Nov 2026</b>.</p>
+   <p><b>Illustrative</b> (generated, for layout only): EDI daily numbers, waiver figures, names, phones, disposition / last-paid dates.</p>
    <h4>Sources (live)</h4><p>Collections MIS (Borrow, CC, EDI), bank_collections_mis (EDL), collection_note, tele_call_log, cops-svc waivers.</p></div>`;
 }
 function datePop(){
@@ -277,12 +355,13 @@ function tcSummary(v){
 /* ---------- TL / Supervisor: Bucket (→ Due date for CC) → TC / TL, total row per group ---------- */
 function teamSummary(v){
   const sup = v.mode==='sup', k=kind(), cc=k==='cc', edi=k==='edi';
-  const units = sup ? data().tls.map(t=>({id:t.id, codes:v.codes.filter(c=>tlOf(c)===t.id)})).filter(u=>u.codes.length)
+  const units = sup ? myTLs().map(t=>({id:t.id, codes:v.codes.filter(c=>tlOf(c)===t.id)})).filter(u=>u.codes.length)
+                        .concat(v.codes.filter(c=>!tlOf(c)).map(c=>({id:c, codes:[c], direct:true})))
                     : v.codes.map(c=>({id:c, codes:[c]}));
-  const uLab = u => sup ? `${tlLabel(u.id)} <span class="sub">${unitTC(u.codes.length)}</span>` : tcLabel(u.id);
-  const click = u => sup ? `pf.drillTL('${u.id}')` : `pf.drillTC('${u.id}')`;
-  const who = sup ? (k==='edl'?'Mentor':'TL') : (k==='edl'?'Agent':'TC');
-  const scope = sup ? `Supervisor ${meta().sup} · TL level` : `${tlLabel(v.tl)} · TC level`;
+  const uLab = u => u.direct ? `${tcLabel(u.id)} <span class="sub">no TL</span>` : sup ? `${tlLabel(u.id)} <span class="sub">${unitTC(u.codes.length)}</span>` : tcLabel(u.id);
+  const click = u => sup && !u.direct ? `pf.drillTL('${u.id}')` : `pf.drillTC('${u.id}')`;
+  const who = sup ? 'TL' : 'TC';
+  const scope = sup ? `Supervisor ${mySup()} · TL level (TCs with no TL shown directly)` : `${tlLabel(v.tl)} · TC level`;
   const waiver = S.tab==='waiver';
   const cols = waiver ? WV_COLS : perfCols();
   const heads = [edi?'DPD':'Bucket'].concat(cc?['Due date']:[]).concat([who]);
@@ -297,7 +376,7 @@ function teamSummary(v){
   const sortU = list => { const sk=S.sort.k; if(!sk) return list; return list.slice().sort((x,y)=>(nz(x.v[sk])-nz(y.v[sk]))*S.sort.d); };
   const out=[]; const blank=heads.length;
   const overall = edi ? ediVals((S.tab==='daily'?E(v.codes,S.to):EMI(v.codes)).Total) : val(v.codes,'*',null,'T');
-  out.push({cells:[`<b>Overall</b>`].concat(Array(blank-2).fill('')).concat([`<span class="sub">${sup? data().tls.filter(t=>units.some(u=>u.id===t.id)).length+' TLs · ' : ''}${unitTC(v.codes.length)}</span>`]), v:overall, cls:'tot'});
+  out.push({cells:[`<b>Overall</b>`].concat(Array(blank-2).fill('')).concat([`<span class="sub">${sup? (n=>`${n} ${n===1?'TL':'TLs'} · `)(units.filter(u=>!u.direct).length) : ''}${unitTC(v.codes.length)}</span>`]), v:overall, cls:'tot'});
   groups.forEach(b=>{
     const tv = val(v.codes,b,null,'T'); if(!tv) return;
     out.push({cells:[bk(b)].concat(cc?['<b>All</b>']:[]).concat(['<b>Total</b>']), v:tv, cls:'gtot'});
@@ -322,6 +401,7 @@ function teamSummary(v){
 /* ---------- TC: Cases tab ---------- */
 const OUTCOMES = {loan:['FWD','STAB','RB','NORM'], edl:['FWD','STAB','RB','NORM'], cc:['FWD','STAB','Min Due','Full Paid'], edi:['FWD','PAID']};
 const dnum = s => s ? parseInt(s,10) : null;
+const dueOf = u => { let x=hr(u,'due'); for(const [l,w] of CC_CYC){ if(x<w) return +l.slice(4); x-=w; } return 5; };
 /* normalise raw rows to one case object per UUID */
 function caseRows(){
   const D=data(), k=kind(), code=D.persona[0];
@@ -332,7 +412,7 @@ function caseRows(){
     if(k==='loan'){ Object.assign(c,{bucket:r[1], outcome:({STBL:'STAB'})[r[3]]||r[3], pos:r[5], od:r[4], profile:r[6], disp:disp(r[9]), fu:dnum(r[10]), multi:!!r[13]}); }
     else if(k==='cc'){ const o={UNPAID:'FWD',PARTIAL_PAID:'FWD',MINDUE_PAID:'Min Due',PAID:'Full Paid'}[r[3]]||r[3];
       Object.assign(c,{bucket:r[1], outcome:o, billed:r[4], pos:r[6], mindue:r[5], stab:Math.round(r[5]*(.45+hr(u,'st')*.3)), profile:r[7], disp:disp(r[9]), fu:dnum(r[10]), multi:!!r[13],
-        biz: hr(u,'bz')<.82?'Consumer':'Business', sec: hr(u,'sc')<.9?'Unsecured':'Secured', due: CC_DUE[hash(u+'due')%4]}); }
+        biz: hr(u,'bz')<.82?'Consumer':'Business', sec: hr(u,'sc')<.9?'Unsecured':'Secured', due: dueOf(u)}); }
     else if(k==='edl'){ Object.assign(c,{bucket:r[1], outcome:({Stable:'STAB',Norm:'NORM'})[r[5]]||r[5], pos:r[3], od:r[4], profile:r[6], disp: r[7]&&r[5]==='FWD'?'PTP':null, fu:dnum(r[7]), multi:false}); }
     else { Object.assign(c,{dpd:r[1], outcome:r[2], pos:r[3], od:r[4], emi:r[5], profile:r[6], disp:['RNR','PTP','CB','NC','PTP','PAID'][hash(u)%6], fu: hr(u,'fu')<.45? 14+Math.floor(hr(u,'fd')*14) : null, multi: hr(u,'m')<.1}); }
     c.dispDate = c.disp ? Math.max(meta().start, LAST-Math.floor(hr(u,'dd')*12)) : null;
@@ -395,7 +475,7 @@ function cases(v){
     const win = []; for(let i=Math.max(1,S.page-2); i<=Math.min(pages,S.page+2); i++) win.push(i);
     body = `<div class="pf-scroll"><table class="pf-t flat"><thead><tr>${cols.map(th).join('')}</tr></thead>
       <tbody>${pr.length? pr.map(c=>`<tr>${cols.map(col=>`<td class="${col.r?'r':''} ${col.k==='uuid'?'stk':''}">${col.f(c)}</td>`).join('')}</tr>`).join('') : `<tr><td colspan="${cols.length}"><div class="pf-empty"><b>No matching cases</b>Change the filters or search.</div></td></tr>`}</tbody></table></div>
-      <div class="pf-pager"><span><b>${lo}–${hi}</b> of <b>${fr.length}</b> <span style="color:var(--g400)">· prototype sample of ${D.rows.length} of ${fI(D.rowsTotal)} cases</span></span>
+      <div class="pf-pager"><span><b>${lo}–${hi}</b> of <b>${fr.length}</b> </span>
       <div class="pg"><button onclick="pf.page(-1)" ${S.page<=1?'disabled':''}>‹</button>${win.map(i=>`<button class="${S.page===i?'on':''}" onclick="pf.page(0,${i})">${i}</button>`).join('')}<button onclick="pf.page(1)" ${S.page>=pages?'disabled':''}>›</button></div>
       <select onchange="pf.per(+this.value)">${[10,25,50].map(n=>`<option value="${n}" ${S.per===n?'selected':''}>${n} / page</option>`).join('')}</select></div>`;
   }
@@ -446,7 +526,6 @@ Object.assign(INFO, {
   'pf.mda':{t:'Min Due Amount', f:'CC min_due_amount.'},
   'pf.ptp':{t:'Active PTPs', f:'Customers whose latest PTP date ≥ end date and still FWD.'},
   'pf.contacted':{t:'MTD Connected', f:'Distinct customers with ≥1 contact disposition (PTP, CB, PAID, RTP, DISPUTE …) from cycle start to end date.'},
-  'pf.edlfield':{t:'MTD Connected (EDL)', f:'EDL is field-collected; visits live in mCollect, not in this pull.'},
   'pf.edires':{t:'Resolved POS (EDI)', f:'POS of cases that paid the day’s instalment (FWD → PAID). Daily: that day · MTD: daily average.'},
   'pf.ediemi':{t:'EMI Amount', f:'Daily instalment amount (EDI).'},
   'pf.wvcases':{t:'Collected Cases', f:'Cases with an approved waiver AND payment received in the cycle.'},
@@ -509,5 +588,6 @@ window.downloadPortfolio = function(){
   toast(`Downloaded ${name}`);
 };
 
+['borrow','cc','edl'].forEach(p=>{ D0[p]=buildTeam(p); });
 render();
 })();
