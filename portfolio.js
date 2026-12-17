@@ -14,7 +14,11 @@ const LAST = 20;
 const BKT_LOAN = ['Bkt 0','Bkt 1','Bkt 2','Bkt 3','Bkt 4','Bkt 5','Bkt 6','Bkt 6+'];
 const BKT_EDL = ['SMA - 0','SMA - 1','SMA - 2','SS - 1','SS - 2','SS - 3','180+'];
 const DPD_EDI = ['DPD 1–7','DPD 8–15','DPD 16–30','DPD 31–60','DPD 61–90','DPD 90+'];
-const CC_CYC = [['Cycle 1',.42],['Cycle 2',.33],['Cycle 3',.25]];
+const CC_CYC = [['Due 5th',.42],['Due 15th',.33],['Due 25th',.25]];
+const CC_DUE = [5,15,25];
+/* Cycle filter options: Borrow / EDL / EDI = month cycle (first = current), CC = due date */
+const CYCLES = {borrow:['Nov 2026 · 6 Nov – 5 Dec','Oct 2026 · 6 Oct – 5 Nov','Sep 2026 · 6 Sep – 5 Oct'], edl:['Nov 2026 · 8 Nov – 7 Dec','Oct 2026 · 8 Oct – 7 Nov','Sep 2026 · 8 Sep – 7 Oct'], edi:['Nov 2026','Oct 2026','Sep 2026']};
+const F0 = () => ({multi:'', outcome:'', fu:null, paid:null, cyc:''});
 const PM = {
   borrow:{label:'Borrow', color:'#2563EB', kind:'loan', bkts:BKT_LOAN, start:6, cyc:'Cycle 6 Nov → 5 Dec', sup:'S1'},
   cc:{label:'CC', color:'#059669', kind:'cc', bkts:BKT_LOAN, start:1, cyc:'Month from 1 Nov', sup:'S2'},
@@ -49,7 +53,7 @@ const phone4 = u => String(1000+hash(u+'p')%9000);
 
 /* ---------- state ---------- */
 const S = { role:'tc', product:'borrow', tab:'cases', drillTC:null, drillTL:null, sel:null, sort:{k:null,d:-1}, q:'', page:1, per:10, pop:null, from:6, to:LAST,
-  f:{multi:'', outcome:'', ptp:'', fu:''} };
+  f:F0() };
 
 /* ---------- formatting ---------- */
 const nz = v => (v==null||isNaN(v)) ? 0 : v;
@@ -310,7 +314,7 @@ function caseRows(){
     if(k==='loan'){ Object.assign(c,{bucket:r[1], outcome:({STBL:'STAB'})[r[3]]||r[3], pos:r[5], od:r[4], profile:r[6], disp:disp(r[9]), fu:dnum(r[10]), multi:!!r[13]}); }
     else if(k==='cc'){ const o={UNPAID:'FWD',PARTIAL_PAID:'FWD',MINDUE_PAID:'Min Due',PAID:'Full Paid'}[r[3]]||r[3];
       Object.assign(c,{bucket:r[1], outcome:o, billed:r[4], pos:r[6], mindue:r[5], stab:Math.round(r[5]*(.45+hr(u,'st')*.3)), profile:r[7], disp:disp(r[9]), fu:dnum(r[10]), multi:!!r[13],
-        biz: hr(u,'bz')<.82?'Consumer':'Business', sec: hr(u,'sc')<.9?'Unsecured':'Secured'}); }
+        biz: hr(u,'bz')<.82?'Consumer':'Business', sec: hr(u,'sc')<.9?'Unsecured':'Secured', due: CC_DUE[hash(u+'due')%3]}); }
     else if(k==='edl'){ Object.assign(c,{bucket:r[1], outcome:({Stable:'STAB',Norm:'NORM'})[r[5]]||r[5], pos:r[3], od:r[4], profile:r[6], disp: r[7]&&r[5]==='FWD'?'PTP':null, fu:dnum(r[7]), multi:false}); }
     else { Object.assign(c,{dpd:r[1], outcome:r[2], pos:r[3], od:r[4], emi:r[5], profile:r[6], disp:['RNR','PTP','CB','NC','PTP','PAID'][hash(u)%6], fu: hr(u,'fu')<.45? 14+Math.floor(hr(u,'fd')*14) : null, multi: hr(u,'m')<.1}); }
     c.dispDate = c.disp ? Math.max(meta().start, LAST-Math.floor(hr(u,'dd')*12)) : null;
@@ -321,7 +325,8 @@ function caseRows(){
 }
 function caseCols(){
   const k=kind(), dash=MUT();
-  const uuid = {k:'uuid', l:'UUID', f:c=>`<a class="pf-uuid" onclick="openProfile()" title="Open user profile">${esc(c.uuid)}</a><span class="sub">${esc(c.name)}</span>`};
+  const uuid = {k:'uuid', l:'UUID', f:c=>`<a class="pf-uuid" onclick="openProfile()" title="Open user profile">${esc(c.uuid)}</a>`};
+  const nm = {k:'name', l:'User Name', f:c=>esc(c.name)};
   const ph = {k:'ph', l:'User Phone', f:c=>`<span class="mono">••••••${c.ph}</span>`};
   const out = {k:'outcome', l:'Outcome', i:'pf.flow', f:c=>flowChip(c.outcome)};
   const amt = (key,l,i) => ({k:key, l, i, r:1, s:1, f:c=>c[key]==null?dash:fRF(c[key])});
@@ -329,11 +334,11 @@ function caseCols(){
   const tail = [{k:'disp', l:'Last Disposition', i:'pf.cat', f:c=>catChip(c.disp)}, dt('dispDate','Last Disposition Date','pf.dispdate'), dt('fu','Follow-up Date','pf.fu')];
   const multi = {k:'multi', l:'Multi-Allocation', f:c=>c.multi?'<span class="pf-ch ptp">Multi</span>':'Single'};
   const paid = dt('paid','Last Paid Date','pf.lpd');
-  if(k==='cc') return [uuid,{k:'bucket',l:'Bucket',f:c=>bk(c.bucket)},ph,out,amt('billed','Total Billed Amount','pf.rba'),amt('pos','POS','pf.pos'),amt('mindue','Min Due Amount','pf.mda'),amt('stab','Stab Amount','pf.ccstabamt'),
+  if(k==='cc') return [uuid,nm,{k:'bucket',l:'Bucket',f:c=>bk(c.bucket)},ph,out,amt('billed','Total Billed Amount','pf.rba'),amt('pos','POS','pf.pos'),amt('mindue','Min Due Amount','pf.mda'),amt('stab','Stab Amount','pf.ccstabamt'),
     {k:'profile',l:'Profile Type',f:c=>esc(c.profile)},...tail,multi,paid,{k:'biz',l:'Business / Consumer',f:c=>esc(c.biz)},{k:'sec',l:'Secured / Unsecured',f:c=>esc(c.sec)}];
-  if(k==='edi') return [uuid,{k:'dpd',l:'DPD',r:1,s:1,f:c=>fI(c.dpd)},ph,out,amt('pos','POS','pf.pos'),amt('od','Overdue Amount','pf.od'),amt('emi','EMI Amount','pf.ediemi'),
+  if(k==='edi') return [uuid,nm,{k:'dpd',l:'DPD',r:1,s:1,f:c=>fI(c.dpd)},ph,out,amt('pos','POS','pf.pos'),amt('od','Overdue Amount','pf.od'),amt('emi','EMI Amount','pf.ediemi'),
     {k:'profile',l:'Profile Type',f:c=>esc(c.profile)},...tail,multi,paid];
-  return [uuid,{k:'bucket',l:'Bucket',f:c=>bk(c.bucket)},ph,out,amt('pos','POS','pf.pos'),amt('od','Overdue Amount','pf.od'),
+  return [uuid,nm,{k:'bucket',l:'Bucket',f:c=>bk(c.bucket)},ph,out,amt('pos','POS','pf.pos'),amt('od','Overdue Amount','pf.od'),
     {k:'profile',l:k==='edl'?'Product Type':'Profile Type',i:k==='edl'?'pf.edlprod':'',f:c=>`<span class="mut">${esc(c.profile)}</span>`},...tail,paid,multi];
 }
 function caseFilter(c){
@@ -341,12 +346,8 @@ function caseFilter(c){
   if(q){ const digits=q.replace(/\D/g,''); const hit = String(c.uuid).toLowerCase().includes(q) || c.name.toLowerCase().replace(/•/g,'').includes(q.replace(/•/g,'')) || (digits.length>=2 && c.ph.includes(digits.slice(-4))); if(!hit) return false; }
   if(f.multi && (f.multi==='multi') !== c.multi) return false;
   if(f.outcome && c.outcome!==f.outcome) return false;
-  if(f.ptp==='active' && !c.ptp) return false;
-  if(f.ptp==='none' && c.ptp) return false;
-  if(f.fu==='today' && c.fu!==LAST) return false;
-  if(f.fu==='overdue' && !(c.fu!=null && c.fu<LAST)) return false;
-  if(f.fu==='next7' && !(c.fu!=null && c.fu>LAST && c.fu<=LAST+7)) return false;
-  if(f.fu==='none' && c.fu!=null) return false;
+  for(const k of ['fu','paid']){ const r=f[k]; if(!r) continue; if(r==='none'){ if(c[k]!=null) return false; continue; } if(c[k]==null || c[k]<r.a || c[k]>r.b) return false; }
+  if(kind()==='cc' && f.cyc && c.due!==+f.cyc) return false;
   return true;
 }
 function cases(v){
@@ -354,15 +355,22 @@ function cases(v){
   const isMine = code===D.persona[0];
   const sel = (key,label,opts) => `<label class="pf-flt ${S.f[key]?'on':''}"><span>${label}</span><select onchange="pf.filt('${key}',this.value)"><option value="">All</option>${opts.map(([val,l])=>`<option value="${esc(val)}" ${S.f[key]===val?'selected':''}>${esc(l)}</option>`).join('')}</select></label>`;
   const nF = Object.values(S.f).filter(Boolean).length;
+  const cc = kind()==='cc', cycOpts = cc ? null : CYCLES[S.product];
+  const cycSel = cc ? sel('cyc','Due date',CC_DUE.map(d=>[String(d),`${d}th of month`]))
+    : `<label class="pf-flt on"><span>Cycle</span><select onchange="pf.filt('cyc',this.value)">${cycOpts.map((o,i)=>`<option value="${i?i:''}" ${String(S.f.cyc||'')===String(i?i:'')?'selected':''}>${esc(o)}${i?'':' (current)'}</option>`).join('')}</select></label>`;
+  const pastCycle = !cc && S.f.cyc;
   const tools = `<div class="pf-tools">
      ${sel('multi','Multi-allocation',[['multi','Multi'],['single','Single']])}
      ${sel('outcome','Outcome',OUTCOMES[kind()].map(o=>[o,o]))}
-     ${sel('ptp','PTP',[['active','Active PTP'],['none','No active PTP']])}
-     ${sel('fu','Follow-up date',[['today',`Today (${dl(LAST)})`],['overdue','Missed (before today)'],['next7','Next 7 days'],['none','Not set']])}
+     ${cycSel}
+     ${dateBtn('fu','Follow-up date')}
+     ${dateBtn('paid','Last paid date')}
      ${nF?`<button class="pf-btn sm" onclick="pf.clearF()">Clear ${nF}</button>`:''}
      <div class="pf-search">${SEARCH}<input placeholder="Search name, UUID or mobile" value="${esc(S.q)}" oninput="pf.q(this.value)"></div></div>`;
   let body;
-  if(!isMine){
+  if(pastCycle && isMine){
+    body = `<div class="pf-empty"><b>${esc(CYCLES[S.product][S.f.cyc])}</b>Past-cycle cases load from the live API. The prototype carries the current cycle only.<br><br><button class="pf-btn" onclick="pf.filt('cyc','')">Back to current cycle</button></div>`;
+  } else if(!isMine){
     body = `<div class="pf-empty"><b>Case list loads from the live API</b>The prototype carries the case list for ${tcLabel(D.persona[0])} only.<br><br><button class="pf-btn" onclick="pf.tab('summary')">See ${tcLabel(code)}’s summary</button></div>`;
   } else {
     let fr = caseRows().filter(caseFilter);
@@ -381,6 +389,23 @@ function cases(v){
   }
   const n = isMine ? D.rowsTotal : (isEDI()? E([code],LAST).Total[0] : M([code]).cases);
   return `<div class="pf-card"><div class="pf-card-h"><h3>Assigned Cases (${fI(n)})</h3><button class="pf-btn sm" onclick="downloadPortfolio()">⤓ Download</button></div>${tools}${body}</div>`;
+}
+/* date range filter (calendar range picker) */
+const isoOf = d => d<=0 ? `2026-10-${String(d+31).padStart(2,'0')}` : d>30 ? `2026-12-${String(d-30).padStart(2,'0')}` : `2026-11-${String(d).padStart(2,'0')}`;
+function isoNum(v){ if(!v) return null; const [y,m,d]=v.split('-').map(Number); if(y!==2026) return m? (y<2026? -99 : 99) : null; return m===11? d : m===10? d-31 : m===12? d+30 : (m<10? -99 : 99); }
+function drLabel(r){ if(!r) return 'All'; if(r==='none') return 'Not set'; const a=r.a<=-99?null:r.a, b=r.b>=99?null:r.b; if(a!=null&&b!=null) return a===b? dl(a) : `${dl(a)} – ${dl(b)}`; return a!=null? `from ${dl(a)}` : `till ${dl(b)}`; }
+function dateBtn(k,label){
+  const r=S.f[k], st=meta().start;
+  const pre = k==='fu'
+    ? [[`Today`,LAST,LAST],['Next 7 days',LAST+1,LAST+7],['Missed',st,LAST-1]]
+    : [['This cycle',st,LAST],['Last 7 days',LAST-6,LAST],['Before this cycle',-99,st-1]];
+  const pop = S.pop==='dr:'+k ? `<div class="pf-pop pf-drpop" onclick="event.stopPropagation()">
+     <h4>${label}</h4>
+     <div class="pf-presets">${pre.map(([l,a,b])=>`<button class="pf-fc ${r&&r.a===a&&r.b===b?'on':''}" onclick="pf.dr('${k}',${a},${b})">${l}</button>`).join('')}<button class="pf-fc ${r==='none'?'on':''}" onclick="pf.dr('${k}','none')">${k==='fu'?'Not set':'Never paid'}</button></div>
+     <h4>Custom range</h4>
+     <div class="pf-dates"><label>From<input type="date" id="pfDrA" value="${r&&r!=='none'&&r.a>-99?isoOf(r.a):''}"></label><label>To<input type="date" id="pfDrB" value="${r&&r!=='none'&&r.b<99?isoOf(r.b):''}"></label></div>
+     <div class="acts"><button class="pf-btn sm" onclick="pf.dr('${k}',null)">Clear</button><button class="pf-btn sm pri" onclick="pf.drApply('${k}')">Apply</button></div></div>` : '';
+  return `<div class="pf-dd"><button class="pf-flt pf-fltbtn ${r?'on':''}" onclick="pf.pop(event,'dr:${k}')"><span>${label}</span>${CAL}<b>${drLabel(r)}</b><span class="chev"></span></button>${pop}</div>`;
 }
 function flowChip(f){ const s=String(f||''); const map={FWD:'fwd',STAB:'stbl',NORM:'norm',RB:'rb','Min Due':'mindue','Full Paid':'paid',PAID:'paid'}; return `<span class="pf-ch ${map[s]||'cat'}">${esc(s.toUpperCase())}</span>`; }
 function catChip(c){ if(!c) return MUT(); return `<span class="pf-ch ${c==='PTP'?'ptp':'cat'}">${esc(c)}</span>`; }
@@ -417,7 +442,7 @@ Object.assign(INFO, {
 });
 
 /* ---------- actions ---------- */
-const reset = () => { S.drillTC=null; S.drillTL=null; S.sel=null; S.sort={k:null,d:-1}; S.q=''; S.page=1; S.pop=null; S.f={multi:'',outcome:'',ptp:'',fu:''}; };
+const reset = () => { S.drillTC=null; S.drillTL=null; S.sel=null; S.sort={k:null,d:-1}; S.q=''; S.page=1; S.pop=null; S.f=F0(); };
 window.pf = {
   role(r){ S.role=r; reset(); S.tab=defTab(r==='tc'?'tc':'x'); render(); },
   product(p){ S.product=p; reset(); S._cache=null; S.from=meta().start; S.to=LAST; S.tab=defTab(view().mode); render(); },
@@ -427,7 +452,9 @@ window.pf = {
   drillTC(c){ S.drillTC=c; S.tab= c===data().persona[0]?'cases':'summary'; S.q=''; S.page=1; S.sort={k:null,d:-1}; render(); window.scrollTo({top:0,behavior:'smooth'}); },
   sort(k){ if(S.sort.k===k) S.sort.d*=-1; else { S.sort.k=k; S.sort.d=-1; } S.page=1; render(); },
   filt(k,val){ S.f[k]=val; S.page=1; render(); },
-  clearF(){ S.f={multi:'',outcome:'',ptp:'',fu:''}; S.page=1; render(); },
+  clearF(){ S.f=F0(); S.page=1; render(); },
+  dr(k,a,b){ S.f[k] = a==='none' ? 'none' : (a==null ? null : {a,b}); S.pop=null; S.page=1; render(); },
+  drApply(k){ const g=id=>isoNum((document.getElementById(id)||{}).value); let a=g('pfDrA'), b=g('pfDrB'); if(a==null&&b==null){ toast('Pick a from or to date'); return; } if(a==null) a=-99; if(b==null) b=99; if(a>b) [a,b]=[b,a]; pf.dr(k,a,b); },
   per(n){ S.per=n; S.page=1; render(); },
   q(val){ S.q=val; S.page=1; const pos=document.activeElement&&document.activeElement.selectionStart; render(); const el=document.querySelector('#pfRoot .pf-search input'); if(el){ el.focus(); try{el.setSelectionRange(pos,pos);}catch(e){} } },
   page(d,abs){ S.page = abs || S.page+d; if(S.page<1) S.page=1; render(); },

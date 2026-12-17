@@ -290,3 +290,8 @@ body{background:#fff;color:var(--g900)}
 .pf-t th.sorted .ar{color:var(--in600)}
 .pf-pager .pg button:disabled{opacity:.35;cursor:default}
 @media (max-width:760px){ .pf-card > .pf-tools .pf-search{width:100%;margin-left:0} }
+.pf-fltbtn{cursor:pointer;gap:6px;padding-right:9px}
+.pf-fltbtn b{font-weight:500;color:var(--g900)}
+.pf-fltbtn.on b{color:var(--in700)}
+.pf-fltbtn .chev{width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg) translateY(-2px);margin-left:2px}
+.pf-drpop{left:0;right:auto;width:300px}
