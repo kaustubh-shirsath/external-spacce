@@ -187,6 +187,19 @@ function M(codes){
   base = base || [0,0,0,0,0]; res = res || (cc?[0,0,0,0]:[0,0,0,0,0]);
   return {codes, bk, resBk:rb, base, res, cases:base[0], pos:base[1], ptp, conn: contacted};
 }
+/* CC: due-date filter (summary) — each TC counts only its share on the selected due dates */
+const dueSel = () => kind()==='cc' && S.f.due.length ? S.f.due : null;
+function MW(codes){
+  const sel=dueSel(); if(!sel) return M(codes);
+  const out={codes, bk:{}, resBk:{}, base:null, res:null, cases:0, pos:0, ptp:0, conn:0};
+  codes.forEach(c=>{ const w=(data().tcs[c].due||[]).reduce((x,[d,ww])=>sel.includes(d)?x+ww:x,0); if(!w) return; const m=M([c]);
+    Object.keys(m.bk).forEach(b=>{ out.bk[b]=add(out.bk[b],scl(m.bk[b],w)); });
+    Object.keys(m.resBk).forEach(b=>{ out.resBk[b]=add(out.resBk[b],scl(m.resBk[b],w)); });
+    out.base=add(out.base,scl(m.base,w)); out.res=add(out.res,scl(m.res,w)); out.ptp+=nz(m.ptp)*w; out.conn+=nz(m.conn)*w; });
+  out.base=out.base||[0,0,0,0,0]; out.res=out.res||[0,0,0,0]; out.cases=out.base[0]; out.pos=out.base[1]; out.ptp=Math.round(out.ptp); out.conn=Math.round(out.conn);
+  return out;
+}
+const dueNote = () => { const sel=dueSel(); return sel ? ` · due ${sel.slice().sort((a,b)=>a-b).map(ord).join(', ')}` : ''; };
 /* one Performance Summary line: b = allocation array, r = resolution array */
 function perfVals(b,r,ptp,conn){
   const cc=kind()==='cc'; b=b||[0,0,0,0,0]; r=r||(cc?[0,0,0,0]:[0,0,0,0,0]);
@@ -300,7 +313,7 @@ function subTabs(v){
   const lbl = isEDI() ? (S.from===S.to? `Day ${dl(S.to)}` : `MTD ${rangeLbl()} · day ${dl(S.to)}`) : `${rangeLbl()}${isFull()?' · Full cycle':''}`;
   const dbtn = `<div class="pf-dd"><button class="pf-ddbtn dark pf-datebtn ${isFull()?'':'act'}" onclick="pf.pop(event,'date')">${CAL} ${lbl}<span class="chev"></span></button>${S.pop==='date'? datePop():''}</div>`;
   return `<div class="pf-tabs"><div class="tl">${list.map(([k,l])=>`<button class="pf-tab ${S.tab===k?'on':''}" onclick="pf.tab('${k}')">${l}</button>`).join('')}</div>
-    <div class="pf-tabs-r"><span class="pf-asof">As of 20 Nov · ${meta().cyc}</span>${dbtn}</div></div>`;
+    <div class="pf-tabs-r"><span class="pf-asof">As of 20 Nov · ${meta().cyc}</span>${kind()==='cc' && S.tab!=='cases' ? dueBtn() : ''}${dbtn}</div></div>`;
 }
 function selPop(){
   const on=c=>!S.sel||S.sel.has(c); let body='';
@@ -340,27 +353,20 @@ function tcSummary(v){
     return card('Daily Performance Summary', `${scope} · DPD-wise (as per MIS) · ${dl(S.to)}`, matrix('DPD', perfCols(), rows(day)))
          + card('MTD Performance Summary', `${scope} · DPD-wise daily average · ${dl(S.from)} – ${dl(S.to)}`, matrix('DPD', perfCols(), rows(mtd)), 'MTD = average of the daily values over the selected dates.');
   }
-  const m=M(v.codes), P=meta(), cc=kind()==='cc';
-  const bkts = P.bkts.filter(b=>m.bk[b]);
+  const m=MW(v.codes), P=meta();
+  const bkts = P.bkts.filter(b=>m.bk[b] && m.bk[b][0]>=.5);
   const sh = b => m.cases? nz(m.bk[b][0])/m.cases : 0;
   const pr=[], wr=[];
   bkts.forEach(b=>{
     const w=sh(b), ptp=Math.round(nz(m.ptp)*w), conn=m.conn==null?null:Math.round(m.conn*w);
-    if(cc){ pr.push({label:[bk(b),'<b>All</b>'], cls:'gtot', v:perfVals(m.bk[b],m.resBk[b],ptp,conn)}); wr.push({label:[bk(b),'<b>All</b>'], cls:'gtot', v:wvVals(m.resBk[b],code+b)});
-      data().tcs[code].due.forEach(([dd,cw])=>{ const cy=ord(dd); const lab=[`<span class="mut">${esc(b)}</span>`, cy];
-        pr.push({label:lab, v:perfVals(scl(m.bk[b],cw), scl(m.resBk[b],cw), Math.round(ptp*cw), conn==null?null:Math.round(conn*cw))});
-        wr.push({label:lab, v:wvVals(scl(m.resBk[b],cw), code+b+cy)}); });
-    } else { pr.push({label:bk(b), v:perfVals(m.bk[b],m.resBk[b],ptp,conn)}); wr.push({label:bk(b), v:wvVals(m.resBk[b],code+b)}); }
+    pr.push({label:bk(b), v:perfVals(m.bk[b],m.resBk[b],ptp,conn)}); wr.push({label:bk(b), v:wvVals(m.resBk[b],code+b)});
   });
-  const totL = cc ? [TOT,''] : TOT;
-  pr[cc?'unshift':'push']({label:totL, cls:'tot', v:perfVals(m.base,m.res,m.ptp,m.conn)});
-  wr[cc?'unshift':'push']({label:totL, cls:'tot', v:wvVals(m.res,code)});
-  const lvl = cc ? 'bucket + due date + overall' : 'bucket level + overall';
-  return card('Performance Summary', `${scope} · ${lvl} · resolved ${rangeLbl()}`, matrix(cc?['Bucket','Due date']:'Bucket', perfCols(), pr))
-       + card('Waiver Summary', `${scope} · ${lvl} · illustrative`, matrix(cc?['Bucket','Due date']:'Bucket', WV_COLS, wr), 'Waiver % = (Collectable − Penal Collected) ÷ Collectable.');
+  pr.push({label:TOT, cls:'tot', v:perfVals(m.base,m.res,m.ptp,m.conn)});
+  wr.push({label:TOT, cls:'tot', v:wvVals(m.res,code)});
+  const lvl = 'bucket level + overall'+dueNote();
+  return card('Performance Summary', `${scope} · ${lvl} · resolved ${rangeLbl()}`, matrix('Bucket', perfCols(), pr))
+       + card('Waiver Summary', `${scope} · ${lvl} · illustrative`, matrix('Bucket', WV_COLS, wr), 'Waiver % = (Collectable − Penal Collected) ÷ Collectable.');
 }
-
-/* ---------- TL / Supervisor: Bucket (→ Due date for CC) → TC / TL, total row per group ---------- */
 function teamSummary(v){
   const sup = v.mode==='sup', k=kind(), cc=k==='cc', edi=k==='edi';
   const units = sup ? myTLs().map(t=>({id:t.id, codes:v.codes.filter(c=>tlOf(c)===t.id)})).filter(u=>u.codes.length)
@@ -372,34 +378,25 @@ function teamSummary(v){
   const scope = sup ? `Supervisor ${mySup()} · TL level (TCs with no TL shown directly)` : `${tlLabel(v.tl)} · TC level`;
   const waiver = S.tab==='waiver';
   const cols = waiver ? WV_COLS : perfCols();
-  const heads = [edi?'DPD':'Bucket'].concat(cc?['Due date']:[]).concat([who]);
+  const heads = [edi?'DPD':'Bucket', who];
   /* value for a set of codes in one bucket (and due-date share) */
   let val;
   if(edi){ const src = codes => S.tab==='daily' ? E(codes,S.to) : EMI(codes); val = (codes,b) => { const a=src(codes)[b]; return a && a[0] ? ediVals(a) : null; }; }
-  else { const cache={}; const mm = codes => cache[codes.join()] || (cache[codes.join()]=M(codes));
-    const z = () => cc?[0,0,0,0]:[0,0,0,0,0];
-    val = (codes,b,cw,key) => { const m=mm(codes); if(b==='*'){ return waiver? wvVals(m.res,key) : perfVals(m.base,m.res,m.ptp,m.conn); }
-      if(cc && cw!=null){ const d=cw; let bb=null, rr=null, ptp=0, conn=0;
-        codes.forEach(c=>{ const w=(data().tcs[c].due||[]).reduce((x,[dd,ww])=>dd===d?x+ww:x,0); if(!w) return; const mc=mm([c]); if(!mc.bk[b]) return; const sh=mc.cases? mc.bk[b][0]/mc.cases : 0;
-          bb=add(bb,scl(mc.bk[b],w)); rr=add(rr,scl(mc.resBk[b]||z(),w)); ptp+=nz(mc.ptp)*sh*w; conn+=nz(mc.conn)*sh*w; });
-        if(!bb) return null; return waiver? wvVals(rr,key+b+d) : perfVals(bb,rr,Math.round(ptp),Math.round(conn)); }
-      if(!m.bk[b]) return null; cw=cw==null?1:cw; const w=m.cases? m.bk[b][0]/m.cases : 0;
-      return waiver ? wvVals(scl(m.resBk[b]||[0,0],cw), key+b+cw) : perfVals(scl(m.bk[b],cw), scl(m.resBk[b],cw), Math.round(nz(m.ptp)*w*cw), m.conn==null?null:Math.round(m.conn*w*cw)); }; }
+  else { const cache={}; const mm = codes => cache[codes.join()] || (cache[codes.join()]=MW(codes));
+    val = (codes,b,key) => { const m=mm(codes); if(b==='*'){ return m.cases>=.5? (waiver? wvVals(m.res,key) : perfVals(m.base,m.res,m.ptp,m.conn)) : null; }
+      if(!m.bk[b] || m.bk[b][0]<.5) return null; const w=m.cases? m.bk[b][0]/m.cases : 0;
+      return waiver ? wvVals(m.resBk[b]||[0,0], key+b) : perfVals(m.bk[b], m.resBk[b], Math.round(nz(m.ptp)*w), m.conn==null?null:Math.round(m.conn*w)); }; }
   const groups = edi ? DPD_EDI : meta().bkts.filter(b=>v.codes.some(c=>data().tcs[c].b[b]));
   const sortU = list => { const sk=S.sort.k; if(!sk) return list; return list.slice().sort((x,y)=>(nz(x.v[sk])-nz(y.v[sk]))*S.sort.d); };
   const out=[]; const blank=heads.length;
-  const overall = edi ? ediVals((S.tab==='daily'?E(v.codes,S.to):EMI(v.codes)).Total) : val(v.codes,'*',null,'T');
-  out.push({cells:[`<b>Overall</b>`].concat(Array(blank-2).fill('')).concat([`<span class="sub">${sup? (n=>`${n} ${n===1?'TL':'TLs'} · `)(units.filter(u=>!u.direct).length) : ''}${unitTC(v.codes.length)}</span>`]), v:overall, cls:'tot'});
+  const overall = edi ? ediVals((S.tab==='daily'?E(v.codes,S.to):EMI(v.codes)).Total) : val(v.codes,'*','T');
+  const shown = edi ? units : units.filter(u=>val(u.codes,'*',u.id));
+  out.push({cells:[`<b>Overall</b>`, `<span class="sub">${sup? (n=>`${n} ${n===1?'TL':'TLs'} · `)(shown.filter(u=>!u.direct).length) : ''}${unitTC(shown.reduce((x,u)=>x+u.codes.length,0))}</span>`], v:overall||perfVals(null,null,0,0), cls:'tot'});
   groups.forEach(b=>{
-    const tv = val(v.codes,b,null,'T'); if(!tv) return;
-    out.push({cells:[bk(b)].concat(cc?['<b>All</b>']:[]).concat(['<b>Total</b>']), v:tv, cls:'gtot'});
-    const subs = cc ? [...new Set(v.codes.flatMap(c=>(data().tcs[c].due||[]).map(x=>x[0])))].sort((x,y)=>x-y) : [null];
-    subs.forEach(dd=>{
-      const dl_ = dd==null? '' : ord(dd);
-      if(cc){ const sv=val(v.codes,b,dd,'T'+dl_); if(!sv) return; out.push({cells:[bk(b), dl_, '<b>Total</b>'], v:sv, cls:'sub'}); }
-      sortU(units.map(u=>({u, v:val(u.codes,b,dd,u.id+dl_)})).filter(r=>r.v)).forEach(r=>
-        out.push({cells:[`<span class="mut">${esc(b)}</span>`].concat(cc?[`<span class="mut">${dl_}</span>`]:[]).concat([uLab(r.u)]), v:r.v, onclick:click(r.u)}));
-    });
+    const tv = val(v.codes,b,'T'); if(!tv) return;
+    out.push({cells:[bk(b), '<b>Total</b>'], v:tv, cls:'gtot'});
+    sortU(units.map(u=>({u, v:val(u.codes,b,u.id)})).filter(r=>r.v)).forEach(r=>
+      out.push({cells:[`<span class="mut">${esc(b)}</span>`, uLab(r.u)], v:r.v, onclick:click(r.u)}));
   });
   const sk=S.sort.k, sd=S.sort.d;
   const th = cols.map(c=>`<th class="r sort ${sk===c.k?'sorted':''}" onclick="pf.sort('${c.k}')">${c.l}${c.i?' '+ib(c.i):''}<span class="ar">${sk===c.k?(sd>0?'▲':'▼'):'⇅'}</span></th>`).join('');
@@ -408,7 +405,7 @@ function teamSummary(v){
   }</tbody></table></div>`;
   const title = edi ? (S.tab==='daily' ? ['Daily Performance Summary', dl(S.to)] : ['MTD Performance Summary', `daily average ${dl(S.from)} – ${dl(S.to)}`])
               : waiver ? ['Waiver Summary','illustrative'] : ['Performance Summary', `resolved ${rangeLbl()}`];
-  const lvl = edi ? 'DPD → '+who : cc ? 'Bucket → Due date → '+who : 'Bucket → '+who;
+  const lvl = (edi ? 'DPD → '+who : 'Bucket → '+who)+dueNote();
   return card(title[0], `${scope} · ${lvl} · ${title[1]} · click a ${who} to open`, table, waiver? 'Waiver % = (Collectable − Penal Collected) ÷ Collectable.' : '');
 }
 
