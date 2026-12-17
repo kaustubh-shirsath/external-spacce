@@ -17,7 +17,10 @@ const DPD_EDI = ['DPD 1–7','DPD 8–15','DPD 16–30','DPD 31–60','DPD 61–
 /* CC due dates — share of CC cases by bill due day, 6 Nov – 5 Dec 2026 cycle (top 7 days). Filter offers 1–31 */
 const CC_CYC = [['Due 1',.06],['Due 5',.35],['Due 9',.14],['Due 10',.04],['Due 15',.05],['Due 18',.21],['Due 28',.15]];
 const CC_DUE = CC_CYC.map(([l])=>+l.slice(4));
-const dueLbl = cy => { const d=+cy.slice(4); return d+(d%10===1&&d!==11?'st':d%10===2&&d!==12?'nd':d%10===3&&d!==13?'rd':'th'); };
+const ord = d => d+(d%10===1&&d!==11?'st':d%10===2&&d!==12?'nd':d%10===3&&d!==13?'rd':'th');
+/* CC: each TL's team works 2 due dates (all its TCs on the same 2); the supervisor covers 5 */
+const CC_TL_DUE = {L:[5,18], N:[1,5], M:[9,28]};
+const ccShare = d => (CC_CYC.find(([l])=>+l.slice(4)===d)||[0,.05])[1];
 const F0 = () => ({multi:'', outcome:'', fu:null, paid:null, due:[]});
 const PM = {
   borrow:{label:'Borrow', color:'#2563EB', kind:'loan', bkts:BKT_LOAN, start:6, cyc:'Cycle 6 Nov → 5 Dec'},
@@ -46,7 +49,7 @@ const SHAPE = {
       {id:'S4', tls:[['H',13],['I',2],['J',16]], direct:3},
       {id:'S1', tls:[['A',15],['B',10],['C',10]], direct:3}],
     bk:[['Bkt 0',20,10983],['Bkt 1',22,6136],['Bkt 2',18,5653],['Bkt 3',20,6054],['Bkt 4',17,5422],['Bkt 5',14,4594],['Bkt 6',10,3979],['Bkt 6+',34,36054]] },
-  cc:{ sups:[{id:'S5', tls:[['L',19],['M',9]], direct:0}],
+  cc:{ sups:[{id:'S5', tls:[['L',10],['N',9],['M',9]], direct:0}],
     bk:[['Bkt 0',28,11120],['Bkt 1',3,1071],['Bkt 2',2,15],['Bkt 3',2,16],['Bkt 4',2,12],['Bkt 5',2,5]] },
   edi:{ sups:[{id:'S3', tls:[['G',2]], direct:1},{id:'S4', tls:[['I',1]], direct:0}], cases:{G01:376, G02:305, S3D1:61, I01:1} },
   edl:{ sups:[{id:'S6', tls:[['N',13],['O',12],['P',9],['Q',7],['R',6]], direct:3},{id:'S7', tls:[], direct:1}],
@@ -80,6 +83,7 @@ function econOf(p, old){
 function buildTeam(p){
   const sh=SHAPE[p], old=D0[p], P=PM[p], R=rng(hash(p)+11), cc=p==='cc';
   const {tls, tcs, order} = teamCodes(sh);
+  if(cc) Object.values(tcs).forEach(t=>{ const ds=CC_TL_DUE[t.tl]||[5,18], tw=ds.reduce((x,d)=>x+ccShare(d),0); t.due=ds.map(d=>[d, ccShare(d)/tw]); });
   const E0 = econOf(p, old), econ=E0.bk;
   let ptr=0;
   sh.bk.forEach(([b,n,total])=>{
@@ -308,6 +312,7 @@ function infoPop(){
   return `<div class="pf-pop" onclick="event.stopPropagation()" style="width:340px">
    <h4>Data in this prototype</h4>
    <p><b>Real (6 Nov – 5 Dec 2026 cycle):</b> supervisor → TL → TC structure, TCs with no TL, TCs and cases per bucket, cases per TC, CC due-date mix. People are coded, not named.</p>
+   <p><b>CC due dates (prototype rule):</b> each TL team works 2 due dates (TL L: 5th, 18th · TL N: 1st, 5th · TL M: 9th, 28th); the supervisor covers 5. TL L is split into L + N to show this.</p>
    <p><b>Scaled from real per-case figures:</b> ₹ amounts, resolution, PTPs, connected (Borrow, CC, EDL). Shown as of <b>20 Nov 2026</b>.</p>
    <p><b>Illustrative</b> (generated, for layout only): EDI daily numbers, waiver figures, names, phones, disposition / last-paid dates.</p>
    <h4>Sources (live)</h4><p>Collections MIS (Borrow, CC, EDI), bank_collections_mis (EDL), collection_note, tele_call_log, cops-svc waivers.</p></div>`;
@@ -342,7 +347,7 @@ function tcSummary(v){
   bkts.forEach(b=>{
     const w=sh(b), ptp=Math.round(nz(m.ptp)*w), conn=m.conn==null?null:Math.round(m.conn*w);
     if(cc){ pr.push({label:[bk(b),'<b>All</b>'], cls:'gtot', v:perfVals(m.bk[b],m.resBk[b],ptp,conn)}); wr.push({label:[bk(b),'<b>All</b>'], cls:'gtot', v:wvVals(m.resBk[b],code+b)});
-      CC_CYC.forEach(([cy,cw])=>{ const lab=[`<span class="mut">${esc(b)}</span>`, dueLbl(cy)];
+      data().tcs[code].due.forEach(([dd,cw])=>{ const cy=ord(dd); const lab=[`<span class="mut">${esc(b)}</span>`, cy];
         pr.push({label:lab, v:perfVals(scl(m.bk[b],cw), scl(m.resBk[b],cw), Math.round(ptp*cw), conn==null?null:Math.round(conn*cw))});
         wr.push({label:lab, v:wvVals(scl(m.resBk[b],cw), code+b+cy)}); });
     } else { pr.push({label:bk(b), v:perfVals(m.bk[b],m.resBk[b],ptp,conn)}); wr.push({label:bk(b), v:wvVals(m.resBk[b],code+b)}); }
@@ -372,7 +377,12 @@ function teamSummary(v){
   let val;
   if(edi){ const src = codes => S.tab==='daily' ? E(codes,S.to) : EMI(codes); val = (codes,b) => { const a=src(codes)[b]; return a && a[0] ? ediVals(a) : null; }; }
   else { const cache={}; const mm = codes => cache[codes.join()] || (cache[codes.join()]=M(codes));
+    const z = () => cc?[0,0,0,0]:[0,0,0,0,0];
     val = (codes,b,cw,key) => { const m=mm(codes); if(b==='*'){ return waiver? wvVals(m.res,key) : perfVals(m.base,m.res,m.ptp,m.conn); }
+      if(cc && cw!=null){ const d=cw; let bb=null, rr=null, ptp=0, conn=0;
+        codes.forEach(c=>{ const w=(data().tcs[c].due||[]).reduce((x,[dd,ww])=>dd===d?x+ww:x,0); if(!w) return; const mc=mm([c]); if(!mc.bk[b]) return; const sh=mc.cases? mc.bk[b][0]/mc.cases : 0;
+          bb=add(bb,scl(mc.bk[b],w)); rr=add(rr,scl(mc.resBk[b]||z(),w)); ptp+=nz(mc.ptp)*sh*w; conn+=nz(mc.conn)*sh*w; });
+        if(!bb) return null; return waiver? wvVals(rr,key+b+d) : perfVals(bb,rr,Math.round(ptp),Math.round(conn)); }
       if(!m.bk[b]) return null; cw=cw==null?1:cw; const w=m.cases? m.bk[b][0]/m.cases : 0;
       return waiver ? wvVals(scl(m.resBk[b]||[0,0],cw), key+b+cw) : perfVals(scl(m.bk[b],cw), scl(m.resBk[b],cw), Math.round(nz(m.ptp)*w*cw), m.conn==null?null:Math.round(m.conn*w*cw)); }; }
   const groups = edi ? DPD_EDI : meta().bkts.filter(b=>v.codes.some(c=>data().tcs[c].b[b]));
@@ -383,11 +393,12 @@ function teamSummary(v){
   groups.forEach(b=>{
     const tv = val(v.codes,b,null,'T'); if(!tv) return;
     out.push({cells:[bk(b)].concat(cc?['<b>All</b>']:[]).concat(['<b>Total</b>']), v:tv, cls:'gtot'});
-    const subs = cc ? CC_CYC : [[null,null]];
-    subs.forEach(([dl_,cw])=>{
-      if(cc) out.push({cells:[bk(b), dueLbl(dl_), '<b>Total</b>'], v:val(v.codes,b,cw,'T'+dl_), cls:'sub'});
-      sortU(units.map(u=>({u, v:val(u.codes,b,cw,u.id+(dl_||''))})).filter(r=>r.v)).forEach(r=>
-        out.push({cells:[`<span class="mut">${esc(b)}</span>`].concat(cc?[`<span class="mut">${dueLbl(dl_)}</span>`]:[]).concat([uLab(r.u)]), v:r.v, onclick:click(r.u)}));
+    const subs = cc ? [...new Set(v.codes.flatMap(c=>(data().tcs[c].due||[]).map(x=>x[0])))].sort((x,y)=>x-y) : [null];
+    subs.forEach(dd=>{
+      const dl_ = dd==null? '' : ord(dd);
+      if(cc){ const sv=val(v.codes,b,dd,'T'+dl_); if(!sv) return; out.push({cells:[bk(b), dl_, '<b>Total</b>'], v:sv, cls:'sub'}); }
+      sortU(units.map(u=>({u, v:val(u.codes,b,dd,u.id+dl_)})).filter(r=>r.v)).forEach(r=>
+        out.push({cells:[`<span class="mut">${esc(b)}</span>`].concat(cc?[`<span class="mut">${dl_}</span>`]:[]).concat([uLab(r.u)]), v:r.v, onclick:click(r.u)}));
     });
   });
   const sk=S.sort.k, sd=S.sort.d;
@@ -404,7 +415,7 @@ function teamSummary(v){
 /* ---------- TC: Cases tab ---------- */
 const OUTCOMES = {loan:['FWD','STAB','RB','NORM'], edl:['FWD','STAB','RB','NORM'], cc:['FWD','STAB','Min Due','Full Paid'], edi:['FWD','PAID']};
 const dnum = s => s ? parseInt(s,10) : null;
-const dueOf = u => { let x=hr(u,'due'); for(const [l,w] of CC_CYC){ if(x<w) return +l.slice(4); x-=w; } return 5; };
+const dueOf = u => { const ds=data().tcs[data().persona[0]].due||[[5,1]]; let x=hr(u,'due'); for(const [d,w] of ds){ if(x<w) return d; x-=w; } return ds[0][0]; };
 /* normalise raw rows to one case object per UUID */
 function caseRows(){
   const D=data(), k=kind(), code=D.persona[0];
