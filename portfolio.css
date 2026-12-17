@@ -301,3 +301,13 @@ body{background:#fff;color:var(--g900)}
 .pf-duegrid input{display:none}
 .pf-grp tr.gtot td{background:#EEF2FF;font-weight:500;color:var(--g900);border-top:1px solid var(--in100)}
 .pf-grp tr.gtot td.stk{background:#EEF2FF}
+
+/* CC summary: prominent due-date filter, right-aligned */
+.pf-duebig{display:inline-flex;align-items:center;gap:8px;border:1.5px solid var(--in600);background:var(--in50,#EEF2FF);color:var(--in700);border-radius:8px;padding:8px 14px;font-size:13px;font-weight:600;cursor:pointer}
+.pf-duebig b{font-weight:700;color:var(--g900);background:#fff;border-radius:5px;padding:2px 8px}
+.pf-duebig.on{background:var(--in600);color:#fff}
+.pf-duebig.on b{color:var(--in700)}
+.pf-duebig .chev{width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg) translateY(-2px)}
+.pf-pop.pf-pop-r{left:auto;right:0}
+.pf-tabs-r{margin-left:auto;justify-content:flex-end}
+@media(max-width:760px){.pf-tabs-r{justify-content:flex-end}}

@@ -313,7 +313,7 @@ function subTabs(v){
   const lbl = isEDI() ? (S.from===S.to? `Day ${dl(S.to)}` : `MTD ${rangeLbl()} · day ${dl(S.to)}`) : `${rangeLbl()}${isFull()?' · Full cycle':''}`;
   const dbtn = `<div class="pf-dd"><button class="pf-ddbtn dark pf-datebtn ${isFull()?'':'act'}" onclick="pf.pop(event,'date')">${CAL} ${lbl}<span class="chev"></span></button>${S.pop==='date'? datePop():''}</div>`;
   return `<div class="pf-tabs"><div class="tl">${list.map(([k,l])=>`<button class="pf-tab ${S.tab===k?'on':''}" onclick="pf.tab('${k}')">${l}</button>`).join('')}</div>
-    <div class="pf-tabs-r"><span class="pf-asof">As of 20 Nov · ${meta().cyc}</span>${kind()==='cc' && S.tab!=='cases' ? dueBtn() : ''}${dbtn}</div></div>`;
+    <div class="pf-tabs-r">${kind()==='cc' && S.tab!=='cases' ? dueBtn(true) : ''}</div></div>`;
 }
 function selPop(){
   const on=c=>!S.sel||S.sel.has(c); let body='';
@@ -494,11 +494,12 @@ function cases(v){
   return `<div class="pf-card"><div class="pf-card-h"><h3>Assigned Cases (${fI(n)})</h3><button class="pf-btn sm" onclick="downloadPortfolio()">⤓ Download</button></div>${tools}${body}</div>`;
 }
 /* CC due-date multiselect (1–31) */
-function dueBtn(){
+function dueBtn(big){
   const on=S.f.due, lbl = !on.length? 'All' : on.length<=3? on.slice().sort((a,b)=>a-b).join(', ') : `${on.length} dates`;
-  const pop = S.pop==='due' ? `<div class="pf-pop pf-drpop" onclick="event.stopPropagation()" id="pfDuePop"><h4>Due date (day of month)</h4>
+  const pop = S.pop==='due' ? `<div class="pf-pop pf-drpop ${big?'pf-pop-r':''}" onclick="event.stopPropagation()" id="pfDuePop"><h4>Due date (day of month)</h4>
      <div class="pf-duegrid">${Array.from({length:31},(_,i)=>i+1).map(d=>`<label class="${on.includes(d)?'on':''}"><input type="checkbox" value="${d}" ${on.includes(d)?'checked':''} onchange="this.parentNode.classList.toggle('on',this.checked)">${d}</label>`).join('')}</div>
      <div class="acts"><button class="pf-btn sm" onclick="pf.dueSet([])">Clear</button><button class="pf-btn sm pri" onclick="pf.dueApply()">Apply</button></div></div>` : '';
+  if(big) return `<div class="pf-dd"><button class="pf-duebig ${on.length?'on':''}" onclick="pf.pop(event,'due')">${CAL}<span>Due date</span><b>${on.length? lbl : 'All dates'}</b><span class="chev"></span></button>${pop}</div>`;
   return `<div class="pf-dd"><button class="pf-flt pf-fltbtn ${on.length?'on':''}" onclick="pf.pop(event,'due')"><span>Due date</span><b>${lbl}</b><span class="chev"></span></button>${pop}</div>`;
 }
 /* date range filter (calendar range picker) */
