@@ -17,6 +17,7 @@ const DPD_EDI = ['DPD 1–7','DPD 8–15','DPD 16–30','DPD 31–60','DPD 61–
 /* CC due dates — share of CC cases by bill due day, 6 Nov – 5 Dec 2026 cycle (top 7 days). Filter offers 1–31 */
 const CC_CYC = [['Due 1',.06],['Due 5',.35],['Due 9',.14],['Due 10',.04],['Due 15',.05],['Due 18',.21],['Due 28',.15]];
 const CC_DUE = CC_CYC.map(([l])=>+l.slice(4));
+const dueLbl = cy => { const d=+cy.slice(4); return d+(d%10===1&&d!==11?'st':d%10===2&&d!==12?'nd':d%10===3&&d!==13?'rd':'th'); };
 const F0 = () => ({multi:'', outcome:'', fu:null, paid:null, due:[]});
 const PM = {
   borrow:{label:'Borrow', color:'#2563EB', kind:'loan', bkts:BKT_LOAN, start:6, cyc:'Cycle 6 Nov → 5 Dec'},
@@ -239,8 +240,9 @@ function matrix(firstCol, cols, rows, sortable){
   const th = cols.map(c=>sortable
     ? `<th class="r sort ${sk===c.k?'sorted':''}" onclick="pf.sort('${c.k}')">${c.l}${c.i?' '+ib(c.i):''}<span class="ar">${sk===c.k?(sd>0?'▲':'▼'):'⇅'}</span></th>`
     : `<th class="r">${c.l}${c.i?' '+ib(c.i):''}</th>`).join('');
-  return `<div class="pf-scroll"><table class="pf-t"><thead><tr><th class="stk">${firstCol}</th>${th}${sortable?'<th></th>':''}</tr></thead><tbody>${
-    body.map(r=>`<tr class="${r.cls||''}" ${r.onclick?`onclick="${r.onclick}" style="cursor:pointer"`:''}><td class="stk">${r.label}</td>${cols.map(c=>`<td class="r">${c.f(r.v)}</td>`).join('')}${sortable?`<td>${r.onclick?'<span class="pf-go">›</span>':''}</td>`:''}</tr>`).join('')
+  const fc=[].concat(firstCol), lab=r=>[].concat(r.label);
+  return `<div class="pf-scroll"><table class="pf-t ${fc.length>1?'pf-grp':''}"><thead><tr>${fc.map((h,i)=>`<th class="${i?'':'stk'}">${h}</th>`).join('')}${th}${sortable?'<th></th>':''}</tr></thead><tbody>${
+    body.map(r=>`<tr class="${r.cls||''}" ${r.onclick?`onclick="${r.onclick}" style="cursor:pointer"`:''}>${lab(r).map((l,i)=>`<td class="${i?'':'stk'}">${l}</td>`).join('')}${cols.map(c=>`<td class="r">${c.f(r.v)}</td>`).join('')}${sortable?`<td>${r.onclick?'<span class="pf-go">›</span>':''}</td>`:''}</tr>`).join('')
   }</tbody></table></div>`;
 }
 const card = (title, hint, inner, note) => `<div class="pf-card"><div class="pf-card-h"><h3>${title} ${hint?`<span class="hint">${hint}</span>`:''}</h3></div>${inner}${note?`<div class="pf-note">${note}</div>`:''}</div>`;
@@ -339,17 +341,18 @@ function tcSummary(v){
   const pr=[], wr=[];
   bkts.forEach(b=>{
     const w=sh(b), ptp=Math.round(nz(m.ptp)*w), conn=m.conn==null?null:Math.round(m.conn*w);
-    if(cc){ CC_CYC.forEach(([cy,cw])=>{ const lab=`${bk(b)} <span class="mut">${cy}</span>`;
+    if(cc){ pr.push({label:[bk(b),'<b>All</b>'], cls:'gtot', v:perfVals(m.bk[b],m.resBk[b],ptp,conn)}); wr.push({label:[bk(b),'<b>All</b>'], cls:'gtot', v:wvVals(m.resBk[b],code+b)});
+      CC_CYC.forEach(([cy,cw])=>{ const lab=[`<span class="mut">${esc(b)}</span>`, dueLbl(cy)];
         pr.push({label:lab, v:perfVals(scl(m.bk[b],cw), scl(m.resBk[b],cw), Math.round(ptp*cw), conn==null?null:Math.round(conn*cw))});
         wr.push({label:lab, v:wvVals(scl(m.resBk[b],cw), code+b+cy)}); });
-      if(bkts.length>1){ pr.push({label:`${bk(b)} total`, cls:'sub', v:perfVals(m.bk[b],m.resBk[b],ptp,conn)}); wr.push({label:`${bk(b)} total`, cls:'sub', v:wvVals(m.resBk[b],code+b)}); }
     } else { pr.push({label:bk(b), v:perfVals(m.bk[b],m.resBk[b],ptp,conn)}); wr.push({label:bk(b), v:wvVals(m.resBk[b],code+b)}); }
   });
-  pr.push({label:TOT, cls:'tot', v:perfVals(m.base,m.res,m.ptp,m.conn)});
-  wr.push({label:TOT, cls:'tot', v:wvVals(m.res,code)});
+  const totL = cc ? [TOT,''] : TOT;
+  pr[cc?'unshift':'push']({label:totL, cls:'tot', v:perfVals(m.base,m.res,m.ptp,m.conn)});
+  wr[cc?'unshift':'push']({label:totL, cls:'tot', v:wvVals(m.res,code)});
   const lvl = cc ? 'bucket + due date + overall' : 'bucket level + overall';
-  return card('Performance Summary', `${scope} · ${lvl} · resolved ${rangeLbl()}`, matrix(cc?'Bucket · Due date':'Bucket', perfCols(), pr))
-       + card('Waiver Summary', `${scope} · ${lvl} · illustrative`, matrix(cc?'Bucket · Due date':'Bucket', WV_COLS, wr), 'Waiver % = (Collectable − Penal Collected) ÷ Collectable.');
+  return card('Performance Summary', `${scope} · ${lvl} · resolved ${rangeLbl()}`, matrix(cc?['Bucket','Due date']:'Bucket', perfCols(), pr))
+       + card('Waiver Summary', `${scope} · ${lvl} · illustrative`, matrix(cc?['Bucket','Due date']:'Bucket', WV_COLS, wr), 'Waiver % = (Collectable − Penal Collected) ÷ Collectable.');
 }
 
 /* ---------- TL / Supervisor: Bucket (→ Due date for CC) → TC / TL, total row per group ---------- */
@@ -382,9 +385,9 @@ function teamSummary(v){
     out.push({cells:[bk(b)].concat(cc?['<b>All</b>']:[]).concat(['<b>Total</b>']), v:tv, cls:'gtot'});
     const subs = cc ? CC_CYC : [[null,null]];
     subs.forEach(([dl_,cw])=>{
-      if(cc) out.push({cells:[bk(b), esc(dl_), '<b>Total</b>'], v:val(v.codes,b,cw,'T'+dl_), cls:'sub'});
+      if(cc) out.push({cells:[bk(b), dueLbl(dl_), '<b>Total</b>'], v:val(v.codes,b,cw,'T'+dl_), cls:'sub'});
       sortU(units.map(u=>({u, v:val(u.codes,b,cw,u.id+(dl_||''))})).filter(r=>r.v)).forEach(r=>
-        out.push({cells:[`<span class="mut">${esc(b)}</span>`].concat(cc?[`<span class="mut">${esc(dl_)}</span>`]:[]).concat([uLab(r.u)]), v:r.v, onclick:click(r.u)}));
+        out.push({cells:[`<span class="mut">${esc(b)}</span>`].concat(cc?[`<span class="mut">${dueLbl(dl_)}</span>`]:[]).concat([uLab(r.u)]), v:r.v, onclick:click(r.u)}));
     });
   });
   const sk=S.sort.k, sd=S.sort.d;
