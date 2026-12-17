@@ -352,7 +352,7 @@ function caseCols(){
   const tail = [{k:'disp', l:'Last Disposition', i:'pf.cat', f:c=>catChip(c.disp)}, dt('dispDate','Last Disposition Date','pf.dispdate'), dt('fu','Follow-up Date','pf.fu')];
   const multi = {k:'multi', l:'Multi-Allocation', f:c=>c.multi?'<span class="pf-ch ptp">Multi</span>':'Single'};
   const paid = dt('paid','Last Paid Date','pf.lpd');
-  if(k==='cc') return [uuid,nm,{k:'bucket',l:'Bucket',f:c=>bk(c.bucket)},ph,out,amt('billed','Total Billed Amount','pf.rba'),amt('pos','POS','pf.pos'),amt('mindue','Min Due Amount','pf.mda'),amt('stab','Stab Amount','pf.ccstabamt'),
+  if(k==='cc') return [uuid,nm,{k:'bucket',l:'Bucket',f:c=>bk(c.bucket)},ph,dt('due','Due Date','pf.due'),out,amt('billed','Total Billed Amount','pf.rba'),amt('pos','POS','pf.pos'),amt('mindue','Min Due Amount','pf.mda'),amt('stab','Stab Amount','pf.ccstabamt'),
     {k:'profile',l:'Profile Type',f:c=>esc(c.profile)},...tail,multi,paid,{k:'biz',l:'Business / Consumer',f:c=>esc(c.biz)},{k:'sec',l:'Secured / Unsecured',f:c=>esc(c.sec)}];
   if(k==='edi') return [uuid,nm,{k:'dpd',l:'DPD',r:1,s:1,f:c=>fI(c.dpd)},ph,out,amt('pos','POS','pf.pos'),amt('od','Overdue Amount','pf.od'),amt('emi','EMI Amount','pf.ediemi'),
     {k:'profile',l:'Profile Type',f:c=>esc(c.profile)},...tail,multi,paid];
@@ -453,6 +453,7 @@ Object.assign(INFO, {
   'pf.wvamt':{t:'Collectable Amount (b)', f:'Late penalty (LP) + late interest (LI) outstanding on those cases at approval.'},
   'pf.wvpen':{t:'Penal Collected (c)', f:'LP + LI actually collected on those cases.'},
   'pf.wvpct':{t:'Waiver %', f:'(b − c) ÷ b — share of LP + LI given up.'},
+  'pf.due':{t:'Due Date', f:'Due date of the allocated CC bill.'},
   'pf.flow':{t:'Outcome', f:'Borrow / EDL: FWD · STAB · RB · NORM\nCC: FWD · STAB · Min Due · Full Paid\nEDI: FWD · PAID'},
   'pf.cat':{t:'Last Disposition', f:'Latest TC disposition category (collection_note.category_code). Renamed from “Category”.'},
   'pf.dispdate':{t:'Last Disposition Date', f:'created_at of the latest disposition (lastDispositionUpdate).', n:'Illustrative in prototype.'},
