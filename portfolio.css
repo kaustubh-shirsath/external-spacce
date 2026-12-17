@@ -295,3 +295,9 @@ body{background:#fff;color:var(--g900)}
 .pf-fltbtn.on b{color:var(--in700)}
 .pf-fltbtn .chev{width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg) translateY(-2px);margin-left:2px}
 .pf-drpop{left:0;right:auto;width:300px}
+.pf-duegrid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:6px 0}
+.pf-pop .pf-duegrid label{justify-content:center;border:1px solid var(--g200);border-radius:6px;padding:5px 0;font-size:12px;gap:0}
+.pf-duegrid label.on{background:var(--in50);border-color:var(--in500);color:var(--in700);font-weight:500}
+.pf-duegrid input{display:none}
+.pf-grp tr.gtot td{background:#EEF2FF;font-weight:500;color:var(--g900);border-top:1px solid var(--in100)}
+.pf-grp tr.gtot td.stk{background:#EEF2FF}

@@ -14,11 +14,10 @@ const LAST = 20;
 const BKT_LOAN = ['Bkt 0','Bkt 1','Bkt 2','Bkt 3','Bkt 4','Bkt 5','Bkt 6','Bkt 6+'];
 const BKT_EDL = ['SMA - 0','SMA - 1','SMA - 2','SS - 1','SS - 2','SS - 3','180+'];
 const DPD_EDI = ['DPD 1–7','DPD 8–15','DPD 16–30','DPD 31–60','DPD 61–90','DPD 90+'];
-const CC_CYC = [['Due 5th',.42],['Due 15th',.33],['Due 25th',.25]];
-const CC_DUE = [5,15,25];
-/* Cycle filter options: Borrow / EDL / EDI = month cycle (first = current), CC = due date */
-const CYCLES = {borrow:['Nov 2026 · 6 Nov – 5 Dec','Oct 2026 · 6 Oct – 5 Nov','Sep 2026 · 6 Sep – 5 Oct'], edl:['Nov 2026 · 8 Nov – 7 Dec','Oct 2026 · 8 Oct – 7 Nov','Sep 2026 · 8 Sep – 7 Oct'], edi:['Nov 2026','Oct 2026','Sep 2026']};
-const F0 = () => ({multi:'', outcome:'', fu:null, paid:null, cyc:''});
+/* CC due dates in this prototype (illustrative split) — filter offers 1–31 */
+const CC_CYC = [['Due 5',.30],['Due 10',.25],['Due 15',.25],['Due 25',.20]];
+const CC_DUE = [5,10,15,25];
+const F0 = () => ({multi:'', outcome:'', fu:null, paid:null, due:[]});
 const PM = {
   borrow:{label:'Borrow', color:'#2563EB', kind:'loan', bkts:BKT_LOAN, start:6, cyc:'Cycle 6 Nov → 5 Dec', sup:'S1'},
   cc:{label:'CC', color:'#059669', kind:'cc', bkts:BKT_LOAN, start:1, cyc:'Month from 1 Nov', sup:'S2'},
@@ -230,7 +229,7 @@ function infoPop(){
   return `<div class="pf-pop" onclick="event.stopPropagation()" style="width:340px">
    <h4>Data in this prototype</h4>
    <p>Borrow, CC, EDL: real masked aggregates, portfolio as of <b>20 Nov 2026</b>. Date filter drives resolution (left FWD in the dates, still resolved on the end date); PTP / connected are as of the end date.</p>
-   <p><b>Illustrative</b> (generated, for layout only): all EDI numbers, waiver figures, CC cycle split, names, phones, disposition / last-paid dates.</p>
+   <p><b>Illustrative</b> (generated, for layout only): all EDI numbers, waiver figures, CC due-date split, names, phones, disposition / last-paid dates.</p>
    <h4>Sources (live)</h4><p>Collections MIS (Borrow, CC, EDI), bank_collections_mis (EDL), collection_note, tele_call_log, cops-svc waivers.</p></div>`;
 }
 function datePop(){
@@ -270,35 +269,54 @@ function tcSummary(v){
   });
   pr.push({label:TOT, cls:'tot', v:perfVals(m.base,m.res,m.ptp,m.conn)});
   wr.push({label:TOT, cls:'tot', v:wvVals(m.res,code)});
-  const lvl = cc ? 'bucket + cycle + overall' : 'bucket level + overall';
-  return card('Performance Summary', `${scope} · ${lvl} · resolved ${rangeLbl()}`, matrix(cc?'Bucket · Cycle':'Bucket', perfCols(), pr))
-       + card('Waiver Summary', `${scope} · ${lvl} · illustrative`, matrix(cc?'Bucket · Cycle':'Bucket', WV_COLS, wr), 'Waiver % = (Collectable − Penal Collected) ÷ Collectable.');
+  const lvl = cc ? 'bucket + due date + overall' : 'bucket level + overall';
+  return card('Performance Summary', `${scope} · ${lvl} · resolved ${rangeLbl()}`, matrix(cc?'Bucket · Due date':'Bucket', perfCols(), pr))
+       + card('Waiver Summary', `${scope} · ${lvl} · illustrative`, matrix(cc?'Bucket · Due date':'Bucket', WV_COLS, wr), 'Waiver % = (Collectable − Penal Collected) ÷ Collectable.');
 }
 
-/* ---------- TL / Supervisor: summary at TC / TL level ---------- */
+/* ---------- TL / Supervisor: Bucket (→ Due date for CC) → TC / TL, total row per group ---------- */
 function teamSummary(v){
-  const sup = v.mode==='sup';
+  const sup = v.mode==='sup', k=kind(), cc=k==='cc', edi=k==='edi';
   const units = sup ? data().tls.map(t=>({id:t.id, codes:v.codes.filter(c=>tlOf(c)===t.id)})).filter(u=>u.codes.length)
                     : v.codes.map(c=>({id:c, codes:[c]}));
-  const lab = u => sup ? `${tlLabel(u.id)} <span class="sub">${unitTC(u.codes.length)}</span>` : tcLabel(u.id);
+  const uLab = u => sup ? `${tlLabel(u.id)} <span class="sub">${unitTC(u.codes.length)}</span>` : tcLabel(u.id);
   const click = u => sup ? `pf.drillTL('${u.id}')` : `pf.drillTC('${u.id}')`;
-  const first = sup ? (kind()==='edl'?'Mentor':'TL') : (kind()==='edl'?'Agent':'TC');
+  const who = sup ? (k==='edl'?'Mentor':'TL') : (k==='edl'?'Agent':'TC');
   const scope = sup ? `Supervisor ${meta().sup} · TL level` : `${tlLabel(v.tl)} · TC level`;
-  const totLbl = `${TOT} <span class="sub">${unitTC(v.codes.length)}</span>`;
-  const hint = `click a row to open that ${sup?'TL':'TC'}`;
-  if(isEDI()){
-    const src = codes => S.tab==='daily' ? E(codes,S.to).Total : EMI(codes).Total;
-    const rows = [{label:totLbl, cls:'tot', v:ediVals(src(v.codes))}].concat(units.map(u=>({label:lab(u), cls:'row', v:ediVals(src(u.codes)), onclick:click(u)})));
-    const t = S.tab==='daily' ? ['Daily Performance Summary', `${scope} · ${dl(S.to)}`] : ['MTD Performance Summary', `${scope} · daily average ${dl(S.from)} – ${dl(S.to)}`];
-    return card(t[0], `${t[1]} · ${hint}`, matrix(first, perfCols(), rows, true));
-  }
-  if(S.tab==='waiver'){
-    const rows = [{label:totLbl, cls:'tot', v:wvVals(M(v.codes).res, 'T'+v.codes.join())}].concat(units.map(u=>({label:lab(u), cls:'row', v:wvVals(M(u.codes).res, u.id), onclick:click(u)})));
-    return card('Waiver Summary', `${scope} · illustrative · ${hint}`, matrix(first, WV_COLS, rows, true), 'Waiver % = (Collectable − Penal Collected) ÷ Collectable.');
-  }
-  const pv = codes => { const m=M(codes); return perfVals(m.base,m.res,m.ptp,m.conn); };
-  const rows = [{label:totLbl, cls:'tot', v:pv(v.codes)}].concat(units.map(u=>({label:lab(u), cls:'row', v:pv(u.codes), onclick:click(u)})));
-  return card('Performance Summary', `${scope} · resolved ${rangeLbl()} · ${hint}`, matrix(first, perfCols(), rows, true));
+  const waiver = S.tab==='waiver';
+  const cols = waiver ? WV_COLS : perfCols();
+  const heads = [edi?'DPD':'Bucket'].concat(cc?['Due date']:[]).concat([who]);
+  /* value for a set of codes in one bucket (and due-date share) */
+  let val;
+  if(edi){ const src = codes => S.tab==='daily' ? E(codes,S.to) : EMI(codes); val = (codes,b) => { const a=src(codes)[b]; return a && a[0] ? ediVals(a) : null; }; }
+  else { const cache={}; const mm = codes => cache[codes.join()] || (cache[codes.join()]=M(codes));
+    val = (codes,b,cw,key) => { const m=mm(codes); if(b==='*'){ return waiver? wvVals(m.res,key) : perfVals(m.base,m.res,m.ptp,m.conn); }
+      if(!m.bk[b]) return null; cw=cw==null?1:cw; const w=m.cases? m.bk[b][0]/m.cases : 0;
+      return waiver ? wvVals(scl(m.resBk[b]||[0,0],cw), key+b+cw) : perfVals(scl(m.bk[b],cw), scl(m.resBk[b],cw), Math.round(nz(m.ptp)*w*cw), m.conn==null?null:Math.round(m.conn*w*cw)); }; }
+  const groups = edi ? DPD_EDI : meta().bkts.filter(b=>v.codes.some(c=>data().tcs[c].b[b]));
+  const sortU = list => { const sk=S.sort.k; if(!sk) return list; return list.slice().sort((x,y)=>(nz(x.v[sk])-nz(y.v[sk]))*S.sort.d); };
+  const out=[]; const blank=heads.length;
+  const overall = edi ? ediVals((S.tab==='daily'?E(v.codes,S.to):EMI(v.codes)).Total) : val(v.codes,'*',null,'T');
+  out.push({cells:[`<b>Overall</b>`].concat(Array(blank-2).fill('')).concat([`<span class="sub">${sup? data().tls.filter(t=>units.some(u=>u.id===t.id)).length+' TLs · ' : ''}${unitTC(v.codes.length)}</span>`]), v:overall, cls:'tot'});
+  groups.forEach(b=>{
+    const tv = val(v.codes,b,null,'T'); if(!tv) return;
+    out.push({cells:[bk(b)].concat(cc?['<b>All</b>']:[]).concat(['<b>Total</b>']), v:tv, cls:'gtot'});
+    const subs = cc ? CC_CYC : [[null,null]];
+    subs.forEach(([dl_,cw])=>{
+      if(cc) out.push({cells:[bk(b), esc(dl_), '<b>Total</b>'], v:val(v.codes,b,cw,'T'+dl_), cls:'sub'});
+      sortU(units.map(u=>({u, v:val(u.codes,b,cw,u.id+(dl_||''))})).filter(r=>r.v)).forEach(r=>
+        out.push({cells:[`<span class="mut">${esc(b)}</span>`].concat(cc?[`<span class="mut">${esc(dl_)}</span>`]:[]).concat([uLab(r.u)]), v:r.v, onclick:click(r.u)}));
+    });
+  });
+  const sk=S.sort.k, sd=S.sort.d;
+  const th = cols.map(c=>`<th class="r sort ${sk===c.k?'sorted':''}" onclick="pf.sort('${c.k}')">${c.l}${c.i?' '+ib(c.i):''}<span class="ar">${sk===c.k?(sd>0?'▲':'▼'):'⇅'}</span></th>`).join('');
+  const table = `<div class="pf-scroll"><table class="pf-t pf-grp"><thead><tr>${heads.map((h,i)=>`<th class="${i===0?'stk':''}">${h}</th>`).join('')}${th}<th></th></tr></thead><tbody>${
+    out.map(r=>`<tr class="${r.cls||''}" ${r.onclick?`onclick="${r.onclick}" style="cursor:pointer"`:''}>${r.cells.map((c,i)=>`<td class="${i===0?'stk':''}">${c}</td>`).join('')}${cols.map(c=>`<td class="r">${c.f(r.v)}</td>`).join('')}<td>${r.onclick?'<span class="pf-go">›</span>':''}</td></tr>`).join('')
+  }</tbody></table></div>`;
+  const title = edi ? (S.tab==='daily' ? ['Daily Performance Summary', dl(S.to)] : ['MTD Performance Summary', `daily average ${dl(S.from)} – ${dl(S.to)}`])
+              : waiver ? ['Waiver Summary','illustrative'] : ['Performance Summary', `resolved ${rangeLbl()}`];
+  const lvl = edi ? 'DPD → '+who : cc ? 'Bucket → Due date → '+who : 'Bucket → '+who;
+  return card(title[0], `${scope} · ${lvl} · ${title[1]} · click a ${who} to open`, table, waiver? 'Waiver % = (Collectable − Penal Collected) ÷ Collectable.' : '');
 }
 
 /* ---------- TC: Cases tab ---------- */
@@ -314,7 +332,7 @@ function caseRows(){
     if(k==='loan'){ Object.assign(c,{bucket:r[1], outcome:({STBL:'STAB'})[r[3]]||r[3], pos:r[5], od:r[4], profile:r[6], disp:disp(r[9]), fu:dnum(r[10]), multi:!!r[13]}); }
     else if(k==='cc'){ const o={UNPAID:'FWD',PARTIAL_PAID:'FWD',MINDUE_PAID:'Min Due',PAID:'Full Paid'}[r[3]]||r[3];
       Object.assign(c,{bucket:r[1], outcome:o, billed:r[4], pos:r[6], mindue:r[5], stab:Math.round(r[5]*(.45+hr(u,'st')*.3)), profile:r[7], disp:disp(r[9]), fu:dnum(r[10]), multi:!!r[13],
-        biz: hr(u,'bz')<.82?'Consumer':'Business', sec: hr(u,'sc')<.9?'Unsecured':'Secured', due: CC_DUE[hash(u+'due')%3]}); }
+        biz: hr(u,'bz')<.82?'Consumer':'Business', sec: hr(u,'sc')<.9?'Unsecured':'Secured', due: CC_DUE[hash(u+'due')%4]}); }
     else if(k==='edl'){ Object.assign(c,{bucket:r[1], outcome:({Stable:'STAB',Norm:'NORM'})[r[5]]||r[5], pos:r[3], od:r[4], profile:r[6], disp: r[7]&&r[5]==='FWD'?'PTP':null, fu:dnum(r[7]), multi:false}); }
     else { Object.assign(c,{dpd:r[1], outcome:r[2], pos:r[3], od:r[4], emi:r[5], profile:r[6], disp:['RNR','PTP','CB','NC','PTP','PAID'][hash(u)%6], fu: hr(u,'fu')<.45? 14+Math.floor(hr(u,'fd')*14) : null, multi: hr(u,'m')<.1}); }
     c.dispDate = c.disp ? Math.max(meta().start, LAST-Math.floor(hr(u,'dd')*12)) : null;
@@ -347,30 +365,24 @@ function caseFilter(c){
   if(f.multi && (f.multi==='multi') !== c.multi) return false;
   if(f.outcome && c.outcome!==f.outcome) return false;
   for(const k of ['fu','paid']){ const r=f[k]; if(!r) continue; if(r==='none'){ if(c[k]!=null) return false; continue; } if(c[k]==null || c[k]<r.a || c[k]>r.b) return false; }
-  if(kind()==='cc' && f.cyc && c.due!==+f.cyc) return false;
+  if(kind()==='cc' && f.due.length && !f.due.includes(c.due)) return false;
   return true;
 }
 function cases(v){
   const D=data(), code=v.codes[0], cols=caseCols();
   const isMine = code===D.persona[0];
   const sel = (key,label,opts) => `<label class="pf-flt ${S.f[key]?'on':''}"><span>${label}</span><select onchange="pf.filt('${key}',this.value)"><option value="">All</option>${opts.map(([val,l])=>`<option value="${esc(val)}" ${S.f[key]===val?'selected':''}>${esc(l)}</option>`).join('')}</select></label>`;
-  const nF = Object.values(S.f).filter(Boolean).length;
-  const cc = kind()==='cc', cycOpts = cc ? null : CYCLES[S.product];
-  const cycSel = cc ? sel('cyc','Due date',CC_DUE.map(d=>[String(d),`${d}th of month`]))
-    : `<label class="pf-flt on"><span>Cycle</span><select onchange="pf.filt('cyc',this.value)">${cycOpts.map((o,i)=>`<option value="${i?i:''}" ${String(S.f.cyc||'')===String(i?i:'')?'selected':''}>${esc(o)}${i?'':' (current)'}</option>`).join('')}</select></label>`;
-  const pastCycle = !cc && S.f.cyc;
+  const nF = Object.values(S.f).filter(x=>Array.isArray(x)? x.length : x).length;
   const tools = `<div class="pf-tools">
      ${sel('multi','Multi-allocation',[['multi','Multi'],['single','Single']])}
      ${sel('outcome','Outcome',OUTCOMES[kind()].map(o=>[o,o]))}
-     ${cycSel}
+     ${kind()==='cc'? dueBtn() : ''}
      ${dateBtn('fu','Follow-up date')}
      ${dateBtn('paid','Last paid date')}
      ${nF?`<button class="pf-btn sm" onclick="pf.clearF()">Clear ${nF}</button>`:''}
      <div class="pf-search">${SEARCH}<input placeholder="Search name, UUID or mobile" value="${esc(S.q)}" oninput="pf.q(this.value)"></div></div>`;
   let body;
-  if(pastCycle && isMine){
-    body = `<div class="pf-empty"><b>${esc(CYCLES[S.product][S.f.cyc])}</b>Past-cycle cases load from the live API. The prototype carries the current cycle only.<br><br><button class="pf-btn" onclick="pf.filt('cyc','')">Back to current cycle</button></div>`;
-  } else if(!isMine){
+  if(!isMine){
     body = `<div class="pf-empty"><b>Case list loads from the live API</b>The prototype carries the case list for ${tcLabel(D.persona[0])} only.<br><br><button class="pf-btn" onclick="pf.tab('summary')">See ${tcLabel(code)}’s summary</button></div>`;
   } else {
     let fr = caseRows().filter(caseFilter);
@@ -389,6 +401,14 @@ function cases(v){
   }
   const n = isMine ? D.rowsTotal : (isEDI()? E([code],LAST).Total[0] : M([code]).cases);
   return `<div class="pf-card"><div class="pf-card-h"><h3>Assigned Cases (${fI(n)})</h3><button class="pf-btn sm" onclick="downloadPortfolio()">⤓ Download</button></div>${tools}${body}</div>`;
+}
+/* CC due-date multiselect (1–31) */
+function dueBtn(){
+  const on=S.f.due, lbl = !on.length? 'All' : on.length<=3? on.slice().sort((a,b)=>a-b).join(', ') : `${on.length} dates`;
+  const pop = S.pop==='due' ? `<div class="pf-pop pf-drpop" onclick="event.stopPropagation()" id="pfDuePop"><h4>Due date (day of month)</h4>
+     <div class="pf-duegrid">${Array.from({length:31},(_,i)=>i+1).map(d=>`<label class="${on.includes(d)?'on':''}"><input type="checkbox" value="${d}" ${on.includes(d)?'checked':''} onchange="this.parentNode.classList.toggle('on',this.checked)">${d}</label>`).join('')}</div>
+     <div class="acts"><button class="pf-btn sm" onclick="pf.dueSet([])">Clear</button><button class="pf-btn sm pri" onclick="pf.dueApply()">Apply</button></div></div>` : '';
+  return `<div class="pf-dd"><button class="pf-flt pf-fltbtn ${on.length?'on':''}" onclick="pf.pop(event,'due')"><span>Due date</span><b>${lbl}</b><span class="chev"></span></button>${pop}</div>`;
 }
 /* date range filter (calendar range picker) */
 const isoOf = d => d<=0 ? `2026-10-${String(d+31).padStart(2,'0')}` : d>30 ? `2026-12-${String(d-30).padStart(2,'0')}` : `2026-11-${String(d).padStart(2,'0')}`;
@@ -453,6 +473,8 @@ window.pf = {
   sort(k){ if(S.sort.k===k) S.sort.d*=-1; else { S.sort.k=k; S.sort.d=-1; } S.page=1; render(); },
   filt(k,val){ S.f[k]=val; S.page=1; render(); },
   clearF(){ S.f=F0(); S.page=1; render(); },
+  dueSet(a){ S.f.due=a; S.pop=null; S.page=1; render(); },
+  dueApply(){ pf.dueSet([...document.querySelectorAll('#pfDuePop input:checked')].map(i=>+i.value)); },
   dr(k,a,b){ S.f[k] = a==='none' ? 'none' : (a==null ? null : {a,b}); S.pop=null; S.page=1; render(); },
   drApply(k){ const g=id=>isoNum((document.getElementById(id)||{}).value); let a=g('pfDrA'), b=g('pfDrB'); if(a==null&&b==null){ toast('Pick a from or to date'); return; } if(a==null) a=-99; if(b==null) b=99; if(a>b) [a,b]=[b,a]; pf.dr(k,a,b); },
   per(n){ S.per=n; S.page=1; render(); },
