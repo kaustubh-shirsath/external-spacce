@@ -499,7 +499,7 @@ function dueBtn(big){
   const pop = S.pop==='due' ? `<div class="pf-pop pf-drpop ${big?'pf-pop-r':''}" onclick="event.stopPropagation()" id="pfDuePop"><h4>Due date (day of month)</h4>
      <div class="pf-duegrid">${Array.from({length:31},(_,i)=>i+1).map(d=>`<label class="${on.includes(d)?'on':''}"><input type="checkbox" value="${d}" ${on.includes(d)?'checked':''} onchange="this.parentNode.classList.toggle('on',this.checked)">${d}</label>`).join('')}</div>
      <div class="acts"><button class="pf-btn sm" onclick="pf.dueSet([])">Clear</button><button class="pf-btn sm pri" onclick="pf.dueApply()">Apply</button></div></div>` : '';
-  if(big) return `<div class="pf-dd"><button class="pf-duebig ${on.length?'on':''}" onclick="pf.pop(event,'due')">${CAL}<span>Due date</span><b>${on.length? lbl : 'All dates'}</b><span class="chev"></span></button>${pop}</div>`;
+  if(big) return `<div class="pf-dd"><button class="pf-duebig ${on.length?'on':''}" onclick="pf.pop(event,'due')">${CAL}<span>Due date</span><i class="sep"></i><b>${on.length? (on.length<=3? on.slice().sort((x,y)=>x-y).map(ord).join(', ') : on.length+' dates') : 'All dates'}</b><span class="chev"></span></button>${pop}</div>`;
   return `<div class="pf-dd"><button class="pf-flt pf-fltbtn ${on.length?'on':''}" onclick="pf.pop(event,'due')"><span>Due date</span><b>${lbl}</b><span class="chev"></span></button>${pop}</div>`;
 }
 /* date range filter (calendar range picker) */
