@@ -311,3 +311,16 @@ body{background:#fff;color:var(--g900)}
 .pf-foldbar .mut{font-size:11.5px}
 .pf-fold{display:inline-block;width:14px;color:var(--g500);font-size:11px}
 .pf-grp tr.gtot{cursor:pointer}
+
+/* Cases filter bar */
+.pf-card > .pf-tools .pf-search{margin-left:0;margin-right:4px;width:240px}
+.pf-morepop{left:auto;right:0;width:280px;display:flex;flex-direction:column;gap:8px}
+.pf-morepop .pf-mf{display:flex;flex-direction:column;align-items:stretch;gap:4px;padding:0;cursor:default}
+.pf-morepop .pf-mf span{font-size:11px;color:var(--g500)}
+.pf-morepop .pf-mf select{border:1px solid var(--g300);border-radius:6px;padding:6px 8px;font-size:12px;color:var(--g900);background:#fff}
+.pf-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 12px;border-bottom:1px solid var(--g200)}
+.pf-chip{display:inline-flex;align-items:center;gap:4px;background:var(--g100);color:var(--g700);border-radius:999px;padding:3px 4px 3px 10px;font-size:11.5px}
+.pf-chip button{border:none;background:none;color:var(--g500);font-size:14px;line-height:1;width:18px;height:18px;border-radius:50%;cursor:pointer}
+.pf-chip button:hover{background:var(--g200);color:var(--g900)}
+.pf-chipclr{border:none;background:none;color:var(--in700);font-size:11.5px;cursor:pointer;padding:3px 4px}
+@media (max-width:760px){ .pf-card > .pf-tools .pf-search{width:100%} }

@@ -21,7 +21,7 @@ const ord = d => d+(d%10===1&&d!==11?'st':d%10===2&&d!==12?'nd':d%10===3&&d!==13
 /* CC: each TL's team works 2 due dates (all its TCs on the same 2); the supervisor covers 5 */
 const CC_TL_DUE = {L:[5,18], N:[1,5], M:[9,28]};
 const ccShare = d => (CC_CYC.find(([l])=>+l.slice(4)===d)||[0,.05])[1];
-const F0 = () => ({multi:'', outcome:'', disp:'', tag:'', posb:'', ap:'', fu:null, paid:null, due:[]});
+const F0 = () => ({bkt:'', multi:'', outcome:'', disp:'', tag:'', posb:'', ap:'', fu:null, paid:null, due:[]});
 const PM = {
   borrow:{label:'Borrow', color:'#2563EB', kind:'loan', bkts:BKT_LOAN, start:6, cyc:'Cycle 6 Nov → 5 Dec'},
   cc:{label:'CC', color:'#059669', kind:'cc', bkts:BKT_LOAN, start:1, cyc:'Month from 1 Nov'},
@@ -191,6 +191,7 @@ function M(codes){
 /* CC: due-date filter (summary) — each TC counts only its share on the selected due dates */
 const TAGS = ['Willing to pay','Financial difficulty','Dispute','Skip','Settlement request','Unwilling'];
 const POSB = [['lt25','< ₹25K',0,25e3],['25-50','₹25K – 50K',25e3,5e4],['50-1l','₹50K – 1L',5e4,1e5],['1-2l','₹1L – 2L',1e5,2e5],['gt2l','> ₹2L',2e5,Infinity]];
+const FUNNEL = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></svg>';
 const dueSel = () => kind()==='cc' && S.f.due.length ? S.f.due : null;
 function MW(codes){
   const sel=dueSel(); if(!sel) return M(codes);
@@ -458,17 +459,19 @@ function caseCols(){
   const dt = (key,l,i) => ({k:key, l, i, s:1, f:c=>c[key]==null?dash:dl(c[key])});
   const tail = [{k:'disp', l:'Last Disposition', i:'pf.cat', f:c=>catChip(c.disp)}, dt('dispDate','Last Disposition Date','pf.dispdate'), dt('fu','Follow-up Date','pf.fu')];
   const paid = dt('paid','Last Paid Date','pf.lpd');
-  if(k==='cc') return [uuid,{k:'bucket',l:'Bucket',f:c=>bk(c.bucket)},ph,out,amt('billed','Total Billed Amount','pf.rba'),amt('pos','POS','pf.pos'),amt('mindue','Min Due Amount','pf.mda'),amt('stab','Stab Amount','pf.ccstabamt'),
+  if(k==='cc') return [uuid,ph,out,amt('billed','Total Billed Amount','pf.rba'),amt('pos','POS','pf.pos'),amt('mindue','Min Due Amount','pf.mda'),amt('stab','Stab Amount','pf.ccstabamt'),
     {k:'profile',l:'Profile Type',f:c=>esc(c.profile)},...tail,paid,{k:'biz',l:'Business / Consumer',f:c=>esc(c.biz)},{k:'sec',l:'Secured / Unsecured',f:c=>esc(c.sec)}];
   if(k==='edi') return [uuid,{k:'dpd',l:'DPD',r:1,s:1,f:c=>fI(c.dpd)},{k:'maxdpd',l:'Max DPD',r:1,s:1,f:c=>fI(c.maxdpd)},ph,out,amt('pos','POS','pf.pos'),amt('od','Overdue Amount','pf.od'),amt('emi','EMI Amount','pf.ediemi'),{k:'ap',l:'Autopay',f:c=>c.ap?'True':'False'},
     {k:'profile',l:'Profile Type',f:c=>esc(c.profile)},...tail,paid];
-  return [uuid,{k:'bucket',l:'Bucket',f:c=>bk(c.bucket)},ph,out,amt('pos','POS','pf.pos'),amt('od','Overdue Amount','pf.od'),
+  return [uuid,ph,out,amt('pos','POS','pf.pos'),amt('od','Overdue Amount','pf.od'),
     {k:'profile',l:k==='edl'?'Product Type':'Profile Type',i:k==='edl'?'pf.edlprod':'',f:c=>`<span class="mut">${esc(c.profile)}</span>`},...tail,paid];
 }
+const caseBkt = c => kind()==='edi' ? (c.dpd<=2?'DPD 1–2':c.dpd<=6?'DPD 3–6':c.dpd<=15?'DPD 7–15':c.dpd<=30?'DPD 16–30':'DPD 30+') : c.bucket;
 function caseFilter(c){
   const q=S.q.trim().toLowerCase(), f=S.f;
   if(q){ const digits=q.replace(/\D/g,''); const hit = String(c.uuid).toLowerCase().includes(q) || c.name.toLowerCase().includes(q) || (digits.length>=2 && c.ph.includes(digits)); if(!hit) return false; }
   if(f.multi && (f.multi==='multi') !== c.multi) return false;
+  if(f.bkt && caseBkt(c)!==f.bkt) return false;
   if(f.outcome && c.outcome!==f.outcome) return false;
   if(f.disp && (c.disp||'none')!==f.disp) return false;
   if(f.tag && c.tag!==f.tag) return false;
@@ -481,20 +484,34 @@ function caseFilter(c){
 function cases(v){
   const D=data(), code=v.codes[0], cols=caseCols();
   const isMine = code===D.persona[0];
-  const sel = (key,label,opts) => `<label class="pf-flt ${S.f[key]?'on':''}"><span>${label}</span><select onchange="pf.filt('${key}',this.value)"><option value="">All</option>${opts.map(([val,l])=>`<option value="${esc(val)}" ${S.f[key]===val?'selected':''}>${esc(l)}</option>`).join('')}</select></label>`;
-  const nF = Object.values(S.f).filter(x=>Array.isArray(x)? x.length : x).length;
+  const isE=kind()==='edi', rows=caseRows();
+  const OPT = {
+    bkt: [isE?'DPD band':'Bucket', (isE?DPD_EDI:meta().bkts).filter(b=>rows.some(c=>caseBkt(c)===b)).map(b=>[b,b])],
+    outcome: ['Outcome', OUTCOMES[kind()].map(o=>[o,o])],
+    multi: ['Multi-allocation', [['multi','Multi'],['single','Single']]],
+    disp: ['Last Disposition', [...new Set(rows.map(c=>c.disp||'none'))].sort().map(d=>[d,d==='none'?'Not set':d])],
+    tag: ['Collection tag', TAGS.map(t=>[t,t])],
+    posb: ['POS Band', POSB.map(b=>[b[0],b[1]])],
+    ap: ['Autopay', [['true','True'],['false','False']]] };
+  const sel = key => { const [label,opts]=OPT[key]; return `<label class="pf-flt ${S.f[key]?'on':''}"><span>${label}</span><select onchange="pf.filt('${key}',this.value)"><option value="">All</option>${opts.map(([val,l])=>`<option value="${esc(val)}" ${S.f[key]===val?'selected':''}>${esc(l)}</option>`).join('')}</select></label>`; };
+  const more = ['multi','disp','tag','posb'].concat(isE?['ap']:[]);
+  const nMore = more.filter(k=>S.f[k]).length;
+  const morePop = S.pop==='more' ? `<div class="pf-pop pf-morepop" onclick="event.stopPropagation()">${more.map(k=>{ const [label,opts]=OPT[k];
+      return `<label class="pf-mf"><span>${label}</span><select onchange="pf.filt('${k}',this.value)"><option value="">All</option>${opts.map(([val,l])=>`<option value="${esc(val)}" ${S.f[k]===val?'selected':''}>${esc(l)}</option>`).join('')}</select></label>`; }).join('')}
+      <div class="acts"><button class="pf-btn sm" onclick="pf.clearMore()">Clear</button><button class="pf-btn sm pri" onclick="pf.pop(event,'more')">Done</button></div></div>` : '';
+  /* active-filter chips */
+  const chips = [];
+  Object.keys(OPT).forEach(k=>{ if(!S.f[k] || (k==='ap'&&!isE)) return; const [label,opts]=OPT[k]; chips.push([k, `${label}: ${(opts.find(o=>o[0]===S.f[k])||[0,S.f[k]])[1]}`]); });
+  if(kind()==='cc' && S.f.due.length) chips.push(['due', `Due date: ${S.f.due.slice().sort((a,b)=>a-b).join(', ')}`]);
+  ['fu','paid'].forEach(k=>{ if(S.f[k]) chips.push([k, `${k==='fu'?'Follow-up':'Last paid'}: ${drLabel(S.f[k])}`]); });
   const tools = `<div class="pf-tools">
-     ${sel('multi','Multi-allocation',[['multi','Multi'],['single','Single']])}
-     ${sel('outcome','Outcome',OUTCOMES[kind()].map(o=>[o,o]))}
-     ${sel('disp','Last Disposition',[...new Set(caseRows().map(c=>c.disp||'none'))].sort().map(d=>[d,d==='none'?'Not set':d]))}
-     ${sel('tag','Collection tag',TAGS.map(t=>[t,t]))}
-     ${sel('posb','POS Band',POSB.map(b=>[b[0],b[1]]))}
-     ${kind()==='edi'? sel('ap','Autopay',[['true','True'],['false','False']]) : ''}
+     <div class="pf-search">${SEARCH}<input placeholder="Search name, UUID or mobile" value="${esc(S.q)}" oninput="pf.q(this.value)"></div>
+     ${sel('bkt')}${sel('outcome')}
      ${kind()==='cc'? dueBtn() : ''}
-     ${dateBtn('fu','Follow-up date')}
-     ${dateBtn('paid','Last paid date')}
-     ${nF?`<button class="pf-btn sm" onclick="pf.clearF()">Clear ${nF}</button>`:''}
-     <div class="pf-search">${SEARCH}<input placeholder="Search name, UUID or mobile" value="${esc(S.q)}" oninput="pf.q(this.value)"></div></div>`;
+     ${dateBtn('fu','Follow-up')}
+     ${dateBtn('paid','Last paid')}
+     <div class="pf-dd"><button class="pf-flt pf-fltbtn ${nMore?'on':''}" onclick="pf.pop(event,'more')">${FUNNEL}<b>More filters${nMore?` · ${nMore}`:''}</b><span class="chev"></span></button>${morePop}</div></div>
+     ${chips.length? `<div class="pf-chips">${chips.map(([k,t])=>`<span class="pf-chip">${esc(t)}<button onclick="pf.unf('${k}')" aria-label="Remove">×</button></span>`).join('')}<button class="pf-chipclr" onclick="pf.clearF()">Clear all</button></div>` : ''}`;
   let body;
   if(!isMine){
     body = `<div class="pf-empty"><b>Case list loads from the live API</b>The prototype carries the case list for ${tcLabel(D.persona[0])} only.<br><br><button class="pf-btn" onclick="pf.tab('summary')">See ${tcLabel(code)}’s summary</button></div>`;
@@ -589,6 +606,8 @@ window.pf = {
   sort(k){ if(S.sort.k===k) S.sort.d*=-1; else { S.sort.k=k; S.sort.d=-1; } S.page=1; render(); },
   filt(k,val){ S.f[k]=val; S.page=1; render(); },
   clearF(){ S.f=F0(); S.page=1; render(); },
+  clearMore(){ ['multi','disp','tag','posb','ap'].forEach(k=>S.f[k]=''); S.page=1; render(); },
+  unf(k){ S.f[k] = k==='due'? [] : (k==='fu'||k==='paid')? null : ''; S.page=1; render(); },
   dueSet(a){ S.f.due=a; S.pop=null; S.page=1; render(); },
   dueApply(){ pf.dueSet([...document.querySelectorAll('#pfDuePop input:checked')].map(i=>+i.value)); },
   dr(k,a,b){ S.f[k] = a==='none' ? 'none' : (a==null ? null : {a,b}); S.pop=null; S.page=1; render(); },
