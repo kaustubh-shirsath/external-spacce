@@ -35,8 +35,8 @@ const hash = s => { let h=2166136261; for(const ch of String(s)) h=Math.imul(h^c
 const hr = (s,salt) => (hash(s+'|'+salt)%10000)/10000;
 const FN=['Rahul','Priya','Amit','Sneha','Vikas','Pooja','Arjun','Neha','Rohit','Kavya','Sandeep','Anjali','Manoj','Divya','Suresh','Meera','Imran','Farah','Karthik','Lakshmi'];
 const LN=['Sharma','Patel','Reddy','Nair','Khan','Singh','Iyer','Das','Joshi','Gupta','Kumar','Rao'];
-const maskName = u => { const f=FN[hash(u+'f')%FN.length], l=LN[hash(u+'l')%LN.length]; return `${f[0]}${'•'.repeat(f.length-1)} ${l}`; };
-const phone4 = u => String(1000+hash(u+'p')%9000);
+const maskName = u => `${FN[hash(u+'f')%FN.length]} ${LN[hash(u+'l')%LN.length]}`;
+const phone4 = u => String(6+hash(u+'p0')%4) + String(100000000+hash(u+'p')%900000000).slice(1).padStart(9,'0');
 
 /* ---------- Team shape: real, 6 Nov – 5 Dec 2026 cycle (allocation_tele_calling via Superset) ----------
    Supervisor → TL → TC counts, TCs with no TL, TCs and cases per bucket are real. People are coded, not named.
@@ -263,7 +263,7 @@ function matrix(firstCol, cols, rows, sortable){
     body.map(r=>`<tr class="${r.cls||''}" ${r.onclick?`onclick="${r.onclick}" style="cursor:pointer"`:''}>${lab(r).map((l,i)=>`<td class="${i?'':'stk'}">${l}</td>`).join('')}${cols.map(c=>`<td class="r">${c.f(r.v)}</td>`).join('')}${sortable?`<td>${r.onclick?'<span class="pf-go">›</span>':''}</td>`:''}</tr>`).join('')
   }</tbody></table></div>`;
 }
-const card = (title, hint, inner, note) => `<div class="pf-card"><div class="pf-card-h"><h3>${title} ${hint?`<span class="hint">${hint}</span>`:''}</h3></div>${inner}${note?`<div class="pf-note">${note}</div>`:''}</div>`;
+const card = (title, hint, inner) => `<div class="pf-card"><div class="pf-card-h"><h3>${title}</h3></div>${inner}</div>`;
 const bk = s => `<span class="pf-bk">${esc(s)}</span>`;
 const TOT = '<b style="font-weight:500">Total</b>';
 
@@ -396,7 +396,7 @@ function teamSummary(v){
   groups.forEach(b=>{
     const tv = val(v.codes,b,'T'); if(!tv) return;
     const shut=S.fold.has(b);
-    out.push({cells:[`<span class="pf-fold">${shut?'▸':'▾'}</span>${bk(b)}`, `<b>Total</b>${shut?` <span class="sub">${(hs=>{ const pl=(n,w)=>n?`${n} ${w}${n===1?'':'s'}`:''; return [pl(hs.filter(u=>!u.direct).length,who), pl(hs.filter(u=>u.direct).length,'TC')].filter(Boolean).join(' + '); })(units.filter(u=>val(u.codes,b,u.id)))} hidden</span>`:''}`], v:tv, cls:'gtot', onclick:`pf.fold('${b}')`, fold:1});
+    out.push({cells:[`<span class="pf-fold">${shut?'▸':'▾'}</span>${bk(b)}`, '<b>Total</b>'], v:tv, cls:'gtot', onclick:`pf.fold('${b}')`, fold:1});
     if(!shut) sortU(units.map(u=>({u, v:val(u.codes,b,u.id)})).filter(r=>r.v)).forEach(r=>
       out.push({cells:[`<span class="mut">${esc(b)}</span>`, uLab(r.u)], v:r.v, onclick:click(r.u)}));
   });
@@ -438,7 +438,7 @@ function caseCols(){
   const k=kind(), dash=MUT();
   const uuid = {k:'uuid', l:'UUID', f:c=>`<a class="pf-uuid" onclick="openProfile()" title="Open user profile">${esc(c.uuid)}</a>`};
   const nm = {k:'name', l:'User Name', f:c=>esc(c.name)};
-  const ph = {k:'ph', l:'User Phone', f:c=>`<span class="mono">••••••${c.ph}</span>`};
+  const ph = {k:'ph', l:'User Phone', f:c=>`<span class="mono">${c.ph}</span>`};
   const out = {k:'outcome', l:'Outcome', i:'pf.flow', f:c=>flowChip(c.outcome)};
   const amt = (key,l,i) => ({k:key, l, i, r:1, s:1, f:c=>c[key]==null?dash:fRF(c[key])});
   const dt = (key,l,i) => ({k:key, l, i, s:1, f:c=>c[key]==null?dash:dl(c[key])});
@@ -454,7 +454,7 @@ function caseCols(){
 }
 function caseFilter(c){
   const q=S.q.trim().toLowerCase(), f=S.f;
-  if(q){ const digits=q.replace(/\D/g,''); const hit = String(c.uuid).toLowerCase().includes(q) || c.name.toLowerCase().replace(/•/g,'').includes(q.replace(/•/g,'')) || (digits.length>=2 && c.ph.includes(digits.slice(-4))); if(!hit) return false; }
+  if(q){ const digits=q.replace(/\D/g,''); const hit = String(c.uuid).toLowerCase().includes(q) || c.name.toLowerCase().includes(q) || (digits.length>=2 && c.ph.includes(digits)); if(!hit) return false; }
   if(f.multi && (f.multi==='multi') !== c.multi) return false;
   if(f.outcome && c.outcome!==f.outcome) return false;
   for(const k of ['fu','paid']){ const r=f[k]; if(!r) continue; if(r==='none'){ if(c[k]!=null) return false; continue; } if(c[k]==null || c[k]<r.a || c[k]>r.b) return false; }
