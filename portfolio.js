@@ -522,7 +522,7 @@ function caseCols(){
   const tail = [{k:'disp', l:'Last Disposition', i:'pf.cat', f:c=>catChip(c.disp)}, dt('dispDate','Last Disposition Date','pf.dispdate'), dt('fu','Follow-up Date','pf.fu')];
   const paid = dt('paid','Last Paid Date','pf.lpd');
   if(k==='cc') return [uuid,ph,out,amt('billed','Total Billed Amount','pf.rba'),amt('pos','POS','pf.pos'),amt('mindue','Min Due Amount','pf.mda'),amt('stab','Stab Amount','pf.ccstabamt'),
-    {k:'profile',l:'Profile Type',f:c=>esc(c.profile)},...tail,paid,{k:'biz',l:'Business / Consumer',f:c=>esc(c.biz)},{k:'sec',l:'Secured / Unsecured',f:c=>esc(c.sec)}];
+    {k:'profile',l:'Profile Type',f:c=>esc(c.profile)},...tail,paid,{k:'biz',l:'Type',f:c=>esc(c.biz)}];
   if(k==='edi') return [uuid,{k:'dpd',l:'DPD',r:1,s:1,f:c=>fI(c.dpd)},{k:'maxdpd',l:'Max DPD',r:1,s:1,f:c=>fI(c.maxdpd)},ph,out,amt('pos','POS','pf.pos'),amt('od','Overdue Amount','pf.od'),amt('emi','EMI Amount','pf.ediemi'),{k:'ap',l:'Autopay',f:c=>c.ap?'True':'False'},
     {k:'profile',l:'Profile Type',f:c=>esc(c.profile)},...tail,paid];
   return [uuid,ph,out,amt('pos','POS','pf.pos'),amt('od','Overdue Amount','pf.od'),
