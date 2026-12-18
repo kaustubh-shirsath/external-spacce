@@ -336,7 +336,7 @@ function subTabs(v){
   const lbl = isEDI() ? (S.from===S.to? `Day ${dl(S.to)}` : `MTD ${rangeLbl()} · day ${dl(S.to)}`) : `${rangeLbl()}${isFull()?' · Full cycle':''}`;
   const dbtn = `<div class="pf-dd"><button class="pf-ddbtn dark pf-datebtn ${isFull()?'':'act'}" onclick="pf.pop(event,'date')">${CAL} ${lbl}<span class="chev"></span></button>${S.pop==='date'? datePop():''}</div>`;
   return `<div class="pf-tabs"><div class="tl">${list.map(([k,l])=>`<button class="pf-tab ${S.tab===k?'on':''}" onclick="pf.tab('${k}')">${l}</button>`).join('')}</div>
-    <div class="pf-tabs-r">${v.mode!=='tc' && S.tab==='disp' ? duBtn(v) : ''}${v.mode!=='tc' ? sbBtn() : ''}${kind()==='cc' && S.tab!=='cases' ? dueBtn(true) : ''}${v.mode!=='tc' ? `<button class="pf-btn sm" onclick="downloadAllocation()">⤓ Allocation file</button>` : ''}</div></div>`;
+    <div class="pf-tabs-r">${v.mode!=='tc' && S.tab==='disp' ? duBtn(v) : ''}${v.mode!=='tc' && !isEDI() ? sbBtn() : ''}${kind()==='cc' && S.tab!=='cases' ? dueBtn(true) : ''}${v.mode!=='tc' ? `<button class="pf-btn sm" onclick="downloadAllocation()">⤓ Allocation file</button>` : ''}</div></div>`;
 }
 function selPop(){
   const on=c=>!S.sel||S.sel.has(c); let body='';
@@ -447,8 +447,27 @@ function teamSummary(v){
     const m=MB(codes); if(m.cases<.5) return null;
     return waiver ? wvVals(m.res,key) : Object.assign(perfVals(m.base,m.res,m.ptp,m.conn), frSplit(m));
   };
+  const sk=S.sort.k, sd=S.sort.d;
+  if(edi){ /* EDI: DPD band → TC / TL, band total rows (collapsible) */
+    const src = codes => S.tab==='daily'? E(codes,S.to) : EMI(codes);
+    const bv = (codes,b) => { const a=src(codes)[b]; return a && a[0]>=.5 ? ediVals(a) : null; };
+    const shown = units.filter(u=>src(u.codes).Total[0]>=.5);
+    const out=[{cells:['<b>Overall</b>', `<span class="sub">${sup? (n=>`${n} ${n===1?'TL':'TLs'} · `)(shown.filter(u=>!u.direct).length) : ''}${unitTC(shown.reduce((x,u)=>x+u.codes.length,0))}</span>`], v:ediVals(src(v.codes).Total), cls:'tot'}];
+    DPD_EDI.forEach(b=>{
+      const tv=bv(v.codes,b); if(!tv) return; const shut=S.fold.has(b);
+      out.push({cells:[`<span class="pf-fold">${shut?'▸':'▾'}</span>${bk(b)}`, '<b>Total</b>'], v:tv, cls:'gtot', onclick:`pf.fold('${b}')`, fold:1});
+      if(shut) return;
+      let rs=units.map(u=>({u, v:bv(u.codes,b)})).filter(r=>r.v); if(sk) rs.sort((x,y)=>(nz(x.v[sk])-nz(y.v[sk]))*sd);
+      rs.forEach(r=>out.push({cells:[`<span class="mut">${esc(b)}</span>`, uLab(r.u)], v:r.v, onclick:click(r.u)}));
+    });
+    const th = cols.map(c=>`<th class="r sort ${sk===c.k?'sorted':''}" onclick="pf.sort('${c.k}')">${c.l}${c.i?' '+ib(c.i):''}<span class="ar">${sk===c.k?(sd>0?'▲':'▼'):'⇅'}</span></th>`).join('');
+    const table = `<div class="pf-scroll"><table class="pf-t pf-grp"><thead><tr><th class="stk">DPD</th><th>${who}</th>${th}<th></th></tr></thead><tbody>${
+      out.map(r=>`<tr class="${r.cls||''}" ${r.onclick?`onclick="${r.onclick}" style="cursor:pointer"`:''}>${r.cells.map((c,i)=>`<td class="${i===0?'stk':''}">${c}</td>`).join('')}${cols.map(c=>`<td class="r">${c.f(r.v)}</td>`).join('')}<td>${r.onclick&&!r.fold?'<span class="pf-go">›</span>':''}</td></tr>`).join('')
+    }</tbody></table></div>`;
+    return card(S.tab==='daily' ? 'Daily Performance Summary' : 'MTD Performance Summary', '', table);
+  }
   let rs = units.map(u=>({u, v:val(u.codes,u.id)})).filter(r=>r.v);
-  const sk=S.sort.k, sd=S.sort.d; if(sk) rs.sort((x,y)=>(nz(x.v[sk])-nz(y.v[sk]))*sd);
+  if(sk) rs.sort((x,y)=>(nz(x.v[sk])-nz(y.v[sk]))*sd);
   const overall = val(v.codes,'T') || (edi? ediVals([0,0,0,0,0,0]) : perfVals(null,null,0,0));
   const out = [{cells:['<b>Overall</b>'+` <span class="sub">${sup? (n=>`${n} ${n===1?'TL':'TLs'} · `)(rs.filter(r=>!r.u.direct).length) : ''}${unitTC(rs.reduce((x,r)=>x+r.u.codes.length,0))}</span>`], v:overall, cls:'tot'}]
     .concat(rs.map(r=>({cells:[uLab(r.u)], v:r.v, onclick:click(r.u)})));
