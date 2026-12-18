@@ -359,3 +359,13 @@ body{background:#fff;color:var(--g900)}
 .pf-fltbtn b.ph{color:var(--g500);font-weight:400;margin-left:0;margin-right:auto}
 .pf-fgrid .pf-fltbtn{justify-content:flex-start}
 .pf-fgrid .pf-fltbtn > span:first-child{flex:none}
+
+/* TC Cases filter bar: search left, filters on one line to the right */
+.pf-fline{display:flex;align-items:center;gap:6px;margin-left:auto;flex-wrap:nowrap}
+.pf-fline > .pf-flt,.pf-fline > .pf-dd{flex:none}
+.pf-fline .pf-flt2 select{width:auto;max-width:150px}
+.pf-card > .pf-tools .pf-search{width:280px}
+.pf-morepop .pf-dates{display:flex;gap:6px}
+.pf-morepop .pf-dates label{display:flex;flex-direction:column;gap:2px;font-size:11px;color:var(--g500);flex:1}
+.pf-morepop .pf-dates input{border:1px solid var(--g300);border-radius:6px;padding:5px 6px;font-size:12px;width:100%}
+@media (max-width:1100px){ .pf-fline{flex-wrap:wrap;margin-left:0} }

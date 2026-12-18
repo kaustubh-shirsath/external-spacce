@@ -556,10 +556,11 @@ function cases(v){
     posb: ['POS Band', POSB.map(b=>[b[0],b[1]])],
     ap: ['Autopay', [['true','True'],['false','False']]] };
   const sel = key => { const [label,opts]=OPT[key]; return `<label class="pf-flt pf-flt2 ${S.f[key]?'on':''}" title="${label}"><select onchange="pf.filt('${key}',this.value)"><option value="">${label}</option>${opts.map(([val,l])=>`<option value="${esc(val)}" ${S.f[key]===val?'selected':''}>${esc(l)}</option>`).join('')}</select></label>`; };
-  const more = ['multi','disp','tag','posb'].concat(isE?['ap']:[]);
-  const nMore = more.filter(k=>S.f[k]).length;
+  const more = ['bkt','posb','multi'];
+  const nMore = more.filter(k=>S.f[k]).length + (S.f.paid?1:0);
   const morePop = S.pop==='more' ? `<div class="pf-pop pf-morepop" onclick="event.stopPropagation()">${more.map(k=>{ const [label,opts]=OPT[k];
       return `<label class="pf-mf"><span>${label}</span><select onchange="pf.filt('${k}',this.value)"><option value="">All</option>${opts.map(([val,l])=>`<option value="${esc(val)}" ${S.f[k]===val?'selected':''}>${esc(l)}</option>`).join('')}</select></label>`; }).join('')}
+      <div class="pf-mf"><span>Last paid</span><div class="pf-dates"><label>From<input type="date" id="pfPdA" value="${S.f.paid&&S.f.paid.a>-99?isoOf(S.f.paid.a):''}" onchange="pf.paidIn()"></label><label>To<input type="date" id="pfPdB" value="${S.f.paid&&S.f.paid.b<99?isoOf(S.f.paid.b):''}" onchange="pf.paidIn()"></label></div></div>
       <div class="acts"><button class="pf-btn sm" onclick="pf.clearMore()">Clear</button><button class="pf-btn sm pri" onclick="pf.pop(event,'more')">Done</button></div></div>` : '';
   /* active-filter chips */
   const chips = [];
@@ -568,8 +569,8 @@ function cases(v){
   ['fu','paid'].forEach(k=>{ if(S.f[k]) chips.push([k, `${k==='fu'?'Follow-up':'Last paid'}: ${drLabel(S.f[k])}`]); });
   const tools = `<div class="pf-tools">
      <div class="pf-search">${SEARCH}<input placeholder="Search name, UUID or mobile" value="${esc(S.q)}" oninput="pf.q(this.value)"></div>
-     ${(fl=>`<div class="pf-fgrid" style="grid-template-columns:repeat(${Math.ceil(fl.length/2)},minmax(0,1fr))">${fl.join('')}</div>`)(
-       [sel('bkt'), sel('outcome')].concat(kind()==='cc'? [dueBtn()] : [], [dateBtn('fu','Follow-up'), dateBtn('paid','Last paid')], more.map(k=>sel(k))))}</div>
+     <div class="pf-fline">${[sel('outcome')].concat(kind()==='cc'? [dueBtn()] : [], [dateBtn('fu','Follow-up'), sel('disp'), sel('tag')], isE? [sel('ap')] : []).join('')}
+       <div class="pf-dd"><button class="pf-flt pf-fltbtn ${nMore?'on':''}" onclick="pf.pop(event,'more')">${FUNNEL}<b>More filters${nMore?` · ${nMore}`:''}</b><span class="chev"></span></button>${morePop}</div></div></div>
      ${chips.length? `<div class="pf-chips">${chips.map(([k,t])=>`<span class="pf-chip">${esc(t)}<button onclick="pf.unf('${k}')" aria-label="Remove">×</button></span>`).join('')}<button class="pf-chipclr" onclick="pf.clearF()">Clear all</button></div>` : ''}`;
   let body;
   if(!isMine){
@@ -667,7 +668,8 @@ window.pf = {
   sort(k){ if(S.sort.k===k) S.sort.d*=-1; else { S.sort.k=k; S.sort.d=-1; } S.page=1; render(); },
   filt(k,val){ S.f[k]=val; S.page=1; render(); },
   clearF(){ S.f=F0(); S.page=1; render(); },
-  clearMore(){ ['multi','disp','tag','posb','ap'].forEach(k=>S.f[k]=''); S.page=1; render(); },
+  clearMore(){ ['bkt','posb','multi'].forEach(k=>S.f[k]=''); S.f.paid=null; S.page=1; render(); },
+  paidIn(){ const g=id=>isoNum((document.getElementById(id)||{}).value); let a=g('pfPdA'), b=g('pfPdB'); if(a==null&&b==null){ S.f.paid=null; } else { if(a==null) a=-99; if(b==null) b=99; if(a>b) [a,b]=[b,a]; S.f.paid={a,b}; } S.page=1; render(); },
   unf(k){ S.f[k] = k==='due'? [] : (k==='fu'||k==='paid')? null : ''; S.page=1; render(); },
   duSet(a){ S.du=a; S.pop=null; render(); },
   duApply(){ pf.duSet([...document.querySelectorAll('#pfDuPop input:checked')].map(i=>i.value)); },
