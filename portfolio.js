@@ -572,7 +572,7 @@ function cases(v){
      ${kind()==='cc'? dueBtn() : ''}
      ${dateBtn('fu','Follow-up')}
      ${dateBtn('paid','Last paid')}
-     <div class="pf-dd"><button class="pf-flt pf-fltbtn ${nMore?'on':''}" onclick="pf.pop(event,'more')">${FUNNEL}<b>More filters${nMore?` · ${nMore}`:''}</b><span class="chev"></span></button>${morePop}</div></div>
+     ${more.map(k=>sel(k)).join('')}</div>
      ${chips.length? `<div class="pf-chips">${chips.map(([k,t])=>`<span class="pf-chip">${esc(t)}<button onclick="pf.unf('${k}')" aria-label="Remove">×</button></span>`).join('')}<button class="pf-chipclr" onclick="pf.clearF()">Clear all</button></div>` : ''}`;
   let body;
   if(!isMine){
