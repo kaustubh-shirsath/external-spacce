@@ -210,6 +210,15 @@ function perfVals(b,r,ptp,conn){
   return cc ? {cases:b[0], pos:b[1], resPos:r[1], mdPos:share(r[2]), fdPos:share(r[3]), stPos:null, ptp, conn}
             : {cases:b[0], pos:b[1], resPos:r[1], stPos:share(r[2]), rnPos:share(nz(r[3])+nz(r[4])), ptp, conn};
 }
+/* Flows vs Recovery: Borrow / CC Bkt 0–3 = flows, Bkt 4+ = recovery; EDL SMA 0–2 = flows, SS 1+ = recovery */
+const isRec = b => S.product!=='edi' && meta().bkts.indexOf(b) >= (S.product==='edl'?3:4);
+const REC_RATE = .5; /* dummy: recovered amount = 50% of resolved POS in recovery buckets */
+function frSplit(m, only){
+  const o={resPos:0, fPos:0, recAmt:0, rPos:0};
+  Object.keys(m.bk).forEach(b=>{ if(only && b!==only) return; const pos=nz(m.bk[b][1]), res=nz((m.resBk[b]||[])[1]);
+    if(isRec(b)){ o.rPos+=pos; o.recAmt+=res*REC_RATE; } else { o.fPos+=pos; o.resPos+=res; } });
+  return o;
+}
 /* waiver: illustrative — waiver fields are not in the MIS pull (live: cops-svc waivers) */
 function wvVals(r,key){ r=r||[0,0]; const cases=Math.round(nz(r[0])*.18), amt=nz(r[1])*.028, pen=amt*(.08+hr(key,'wv')*.3); return {wc:cases, wa:amt, wp:pen, wpct: amt? (amt-pen)/amt : null}; }
 
@@ -240,7 +249,8 @@ function perfCols(){
   const c = [
     {k:'cases', l:'Allocated Cases', i:'pf.cases', f:v=>fI(v.cases)},
     {k:'pos', l:'Allocated POS', i:'pf.pos', f:v=>fR(v.pos)},
-    {k:'resPos', l:'Resolved POS', i:'pf.posres', f:v=>amtPct(v.resPos,v.pos)}];
+    {k:'resPos', l:'Resolved POS', i:'pf.posres', f:v=>v.fPos? amtPct(v.resPos,v.fPos) : MUT()},
+    {k:'recAmt', l:'Recovered Amount', i:'pf.recamt', f:v=>v.rPos? amtPct(v.recAmt,v.rPos) : MUT()}];
   if(k==='cc') c.push({k:'mdPos', l:'Min Due', i:'pf.mindue', f:v=>amtPct(v.mdPos,v.pos)},{k:'fdPos', l:'Full Due', i:'pf.fulldue', f:v=>amtPct(v.fdPos,v.pos)},{k:'stPos', l:'STAB', i:'pf.ccstab', f:v=>amtPct(v.stPos,v.pos)});
   else c.push({k:'stPos', l:'STAB POS', i:'pf.stblpos', f:v=>amtPct(v.stPos,v.pos)},{k:'rnPos', l:'Rollback + NORM POS', i:'pf.rbnormpos', f:v=>amtPct(v.rnPos,v.pos)});
   c.push({k:'ptp', l:'Active PTPs', i:'pf.ptp', f:v=>fI(v.ptp)},{k:'conn', l:'MTD Connected', i:'pf.contacted', f:v=>v.conn==null?MUT():fI(v.conn)});
@@ -362,9 +372,9 @@ function tcSummary(v){
   const pr=[], wr=[];
   bkts.forEach(b=>{
     const w=sh(b), ptp=Math.round(nz(m.ptp)*w), conn=m.conn==null?null:Math.round(m.conn*w);
-    pr.push({label:bk(b), v:perfVals(m.bk[b],m.resBk[b],ptp,conn)}); wr.push({label:bk(b), v:wvVals(m.resBk[b],code+b)});
+    pr.push({label:bk(b), v:Object.assign(perfVals(m.bk[b],m.resBk[b],ptp,conn), frSplit(m,b))}); wr.push({label:bk(b), v:wvVals(m.resBk[b],code+b)});
   });
-  pr.push({label:TOT, cls:'tot', v:perfVals(m.base,m.res,m.ptp,m.conn)});
+  pr.push({label:TOT, cls:'tot', v:Object.assign(perfVals(m.base,m.res,m.ptp,m.conn), frSplit(m))});
   wr.push({label:TOT, cls:'tot', v:wvVals(m.res,code)});
   const lvl = 'bucket level + overall'+dueNote();
   return card('Performance Summary', `${scope} · ${lvl} · resolved ${rangeLbl()}`, matrix('Bucket', perfCols(), pr))
@@ -386,9 +396,9 @@ function teamSummary(v){
   let val;
   if(edi){ const src = codes => S.tab==='daily' ? E(codes,S.to) : EMI(codes); val = (codes,b) => { const a=src(codes)[b]; return a && a[0] ? ediVals(a) : null; }; }
   else { const cache={}; const mm = codes => cache[codes.join()] || (cache[codes.join()]=MW(codes));
-    val = (codes,b,key) => { const m=mm(codes); if(b==='*'){ return m.cases>=.5? (waiver? wvVals(m.res,key) : perfVals(m.base,m.res,m.ptp,m.conn)) : null; }
+    val = (codes,b,key) => { const m=mm(codes); if(b==='*'){ return m.cases>=.5? (waiver? wvVals(m.res,key) : Object.assign(perfVals(m.base,m.res,m.ptp,m.conn), frSplit(m))) : null; }
       if(!m.bk[b] || m.bk[b][0]<.5) return null; const w=m.cases? m.bk[b][0]/m.cases : 0;
-      return waiver ? wvVals(m.resBk[b]||[0,0], key+b) : perfVals(m.bk[b], m.resBk[b], Math.round(nz(m.ptp)*w), m.conn==null?null:Math.round(m.conn*w)); }; }
+      return waiver ? wvVals(m.resBk[b]||[0,0], key+b) : Object.assign(perfVals(m.bk[b], m.resBk[b], Math.round(nz(m.ptp)*w), m.conn==null?null:Math.round(m.conn*w)), frSplit(m,b)); }; }
   const groups = edi ? DPD_EDI : meta().bkts.filter(b=>v.codes.some(c=>data().tcs[c].b[b]));
   const sortU = list => { const sk=S.sort.k; if(!sk) return list; return list.slice().sort((x,y)=>(nz(x.v[sk])-nz(y.v[sk]))*S.sort.d); };
   const out=[]; const blank=heads.length;
@@ -539,7 +549,8 @@ Object.assign(INFO, {
   'pf.cases':{t:'Allocated Cases', f:'Cases allocated to the agent (one row per customer). Borrow: current_month_collections_mis · CC: current_month_collections_mis_cc · EDL: bank_collections_mis · EDI: EDI MIS, allocated that day.'},
   'pf.pos':{t:'POS', f:'Principal outstanding, ₹. EDL: principal_outstanding.'},
   'pf.od':{t:'Overdue Amount', f:'Total overdue to clear the bucket. Borrow: MIS emi · EDL: total_overdue · EDI: EMI × DPD.'},
-  'pf.posres':{t:'Resolved POS', f:'POS of cases that left FWD in the selected dates and are still resolved on the end date. % of allocated POS.'},
+  'pf.posres':{t:'Resolved POS', f:'Flow buckets only (Borrow / CC Bkt 0–3, EDL SMA 0–2). POS of cases that left FWD and are still resolved. % of flow allocated POS.'},
+  'pf.recamt':{t:'Recovered Amount', f:'Recovery buckets only (Borrow / CC Bkt 4+, EDL SS 1+). Amount collected. % of recovery allocated POS.'},
   'pf.stblpos':{t:'STAB POS', f:'POS of resolved cases now STAB (paid 1 EMI, bucket held). % of allocated POS.', n:'Live: monthlyPOSAmount.stable (agent-summary).'},
   'pf.rbnormpos':{t:'Rollback + NORM POS', f:'POS of resolved cases now RB or NORM. % of allocated POS.', n:'Live: monthlyPOSAmount.rollback + normalized.'},
   'pf.mindue':{t:'Min Due', f:'POS of CC cases resolved as MINDUE_PAID. % of allocated POS.'},
