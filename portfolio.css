@@ -339,3 +339,23 @@ body{background:#fff;color:var(--g900)}
 .pf-t thead th:hover .pf-rz{border-right:2px solid var(--g200)}
 .pf-resizing,.pf-resizing *{cursor:col-resize!important;user-select:none!important}
 .pf-t th,.pf-t td{overflow:hidden;text-overflow:ellipsis}
+
+/* TC Cases filter bar: search left, filters right in a 2-row equal-width grid */
+.pf-card > .pf-tools{flex-wrap:nowrap;align-items:flex-start;gap:16px}
+.pf-card > .pf-tools .pf-search{margin:0;width:300px;flex:none;height:30px}
+.pf-fgrid{display:grid;gap:6px;margin-left:auto;flex:1;max-width:1000px}
+.pf-fgrid > .pf-flt,.pf-fgrid > .pf-dd{min-width:0;width:100%}
+.pf-fgrid .pf-flt{width:100%;justify-content:space-between}
+.pf-fgrid .pf-flt > span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pf-fgrid .pf-flt select{min-width:0;max-width:60%;text-overflow:ellipsis}
+.pf-fgrid .pf-dd > .pf-fltbtn{width:100%;overflow:hidden}
+.pf-fgrid .pf-fltbtn b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-left:auto}
+@media (max-width:900px){ .pf-card > .pf-tools{flex-wrap:wrap} .pf-card > .pf-tools .pf-search{width:100%} .pf-fgrid{grid-template-columns:repeat(2,minmax(0,1fr))!important;max-width:none} }
+
+/* label-as-placeholder filters */
+.pf-flt2{padding:0 6px 0 4px}
+.pf-flt2 select{width:100%;color:var(--g500);font-weight:400}
+.pf-flt2.on select{color:var(--in700);font-weight:500}
+.pf-fltbtn b.ph{color:var(--g500);font-weight:400;margin-left:0;margin-right:auto}
+.pf-fgrid .pf-fltbtn{justify-content:flex-start}
+.pf-fgrid .pf-fltbtn > span:first-child{flex:none}

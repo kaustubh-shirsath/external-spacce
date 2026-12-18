@@ -25,8 +25,8 @@ const F0 = () => ({bkt:'', multi:'', outcome:'', disp:'', tag:'', posb:'', ap:''
 const PM = {
   borrow:{label:'Borrow', color:'#2563EB', kind:'loan', bkts:BKT_LOAN, start:6, cyc:'Cycle 6 Nov → 5 Dec'},
   cc:{label:'CC', color:'#059669', kind:'cc', bkts:BKT_LOAN, start:1, cyc:'Month from 1 Nov'},
-  edi:{label:'EDI', color:'#D97706', kind:'edi', bkts:DPD_EDI, start:1, cyc:'Month from 1 Nov · daily allocation'},
   edl:{label:'EDL', color:'#7C3AED', kind:'edl', bkts:BKT_EDL, start:6, cyc:'Cycle 6 Nov → 5 Dec'},
+  edi:{label:'EDI', color:'#D97706', kind:'edi', bkts:DPD_EDI, start:1, cyc:'Month from 1 Nov · daily allocation'},
 };
 
 /* ---------- seeded helpers (illustrative fields) ---------- */
@@ -555,7 +555,7 @@ function cases(v){
     tag: ['Collection tag', TAGS.map(t=>[t,t])],
     posb: ['POS Band', POSB.map(b=>[b[0],b[1]])],
     ap: ['Autopay', [['true','True'],['false','False']]] };
-  const sel = key => { const [label,opts]=OPT[key]; return `<label class="pf-flt ${S.f[key]?'on':''}"><span>${label}</span><select onchange="pf.filt('${key}',this.value)"><option value="">All</option>${opts.map(([val,l])=>`<option value="${esc(val)}" ${S.f[key]===val?'selected':''}>${esc(l)}</option>`).join('')}</select></label>`; };
+  const sel = key => { const [label,opts]=OPT[key]; return `<label class="pf-flt pf-flt2 ${S.f[key]?'on':''}" title="${label}"><select onchange="pf.filt('${key}',this.value)"><option value="">${label}</option>${opts.map(([val,l])=>`<option value="${esc(val)}" ${S.f[key]===val?'selected':''}>${esc(l)}</option>`).join('')}</select></label>`; };
   const more = ['multi','disp','tag','posb'].concat(isE?['ap']:[]);
   const nMore = more.filter(k=>S.f[k]).length;
   const morePop = S.pop==='more' ? `<div class="pf-pop pf-morepop" onclick="event.stopPropagation()">${more.map(k=>{ const [label,opts]=OPT[k];
@@ -568,11 +568,8 @@ function cases(v){
   ['fu','paid'].forEach(k=>{ if(S.f[k]) chips.push([k, `${k==='fu'?'Follow-up':'Last paid'}: ${drLabel(S.f[k])}`]); });
   const tools = `<div class="pf-tools">
      <div class="pf-search">${SEARCH}<input placeholder="Search name, UUID or mobile" value="${esc(S.q)}" oninput="pf.q(this.value)"></div>
-     ${sel('bkt')}${sel('outcome')}
-     ${kind()==='cc'? dueBtn() : ''}
-     ${dateBtn('fu','Follow-up')}
-     ${dateBtn('paid','Last paid')}
-     ${more.map(k=>sel(k)).join('')}<button class="pf-btn sm" style="margin-left:auto" onclick="downloadPortfolio()">⤓ Download</button></div>
+     ${(fl=>`<div class="pf-fgrid" style="grid-template-columns:repeat(${Math.ceil(fl.length/2)},minmax(0,1fr))">${fl.join('')}</div>`)(
+       [sel('bkt'), sel('outcome')].concat(kind()==='cc'? [dueBtn()] : [], [dateBtn('fu','Follow-up'), dateBtn('paid','Last paid')], more.map(k=>sel(k))))}</div>
      ${chips.length? `<div class="pf-chips">${chips.map(([k,t])=>`<span class="pf-chip">${esc(t)}<button onclick="pf.unf('${k}')" aria-label="Remove">×</button></span>`).join('')}<button class="pf-chipclr" onclick="pf.clearF()">Clear all</button></div>` : ''}`;
   let body;
   if(!isMine){
@@ -609,7 +606,7 @@ function dueBtn(big){
   const pop = S.pop==='due' ? `<div class="pf-pop pf-drpop ${big?'pf-pop-r':''}" onclick="event.stopPropagation()" id="pfDuePop"><h4>Due date (day of month)</h4>
      <div class="pf-duegrid">${Array.from({length:31},(_,i)=>i+1).map(d=>`<label class="${on.includes(d)?'on':''}"><input type="checkbox" value="${d}" ${on.includes(d)?'checked':''} onchange="this.parentNode.classList.toggle('on',this.checked)">${d}</label>`).join('')}</div>
      <div class="acts"><button class="pf-btn sm" onclick="pf.dueSet([])">Clear</button><button class="pf-btn sm pri" onclick="pf.dueApply()">Apply</button></div></div>` : '';
-  return `<div class="pf-dd"><button class="pf-flt pf-fltbtn ${on.length?'on':''}" onclick="pf.pop(event,'due')"><span>Due date</span><b>${lbl}</b><span class="chev"></span></button>${pop}</div>`;
+  return `<div class="pf-dd"><button class="pf-flt pf-fltbtn ${on.length?'on':''}" onclick="pf.pop(event,'due')">${on.length? `<span>Due</span><b>${lbl}</b>` : `<b class="ph">Due date</b>`}<span class="chev"></span></button>${pop}</div>`;
 }
 /* date range filter (calendar range picker) */
 const isoOf = d => d<=0 ? `2026-10-${String(d+31).padStart(2,'0')}` : d>30 ? `2026-12-${String(d-30).padStart(2,'0')}` : `2026-11-${String(d).padStart(2,'0')}`;
@@ -620,7 +617,7 @@ function dateBtn(k,label){
   const pop = S.pop==='dr:'+k ? `<div class="pf-pop pf-drpop" onclick="event.stopPropagation()">
      <div class="pf-dates"><label>From<input type="date" id="pfDrA" value="${r&&r.a>-99?isoOf(r.a):''}"></label><label>To<input type="date" id="pfDrB" value="${r&&r.b<99?isoOf(r.b):''}"></label></div>
      <div class="acts"><button class="pf-btn sm" onclick="pf.dr('${k}',null)">Clear</button><button class="pf-btn sm pri" onclick="pf.drApply('${k}')">Apply</button></div></div>` : '';
-  return `<div class="pf-dd"><button class="pf-flt pf-fltbtn ${r?'on':''}" onclick="pf.pop(event,'dr:${k}')"><span>${label}</span>${CAL}<b>${drLabel(r)}</b><span class="chev"></span></button>${pop}</div>`;
+  return `<div class="pf-dd"><button class="pf-flt pf-fltbtn ${r?'on':''}" onclick="pf.pop(event,'dr:${k}')">${r? `<span>${label}</span><b>${drLabel(r)}</b>` : `<b class="ph">${label}</b>`}${CAL}<span class="chev"></span></button>${pop}</div>`;
 }
 function flowChip(f){ const s=String(f||''); const map={FWD:'fwd',STAB:'stbl',NORM:'norm',RB:'rb','Min Due':'mindue','Full Paid':'paid',PAID:'paid'}; return `<span class="pf-ch ${map[s]||'cat'}">${esc(s.toUpperCase())}</span>`; }
 function catChip(c){ if(!c) return MUT(); return `<span class="pf-ch ${c==='PTP'?'ptp':'cat'}">${esc(c)}</span>`; }
