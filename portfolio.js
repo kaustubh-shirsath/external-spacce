@@ -21,7 +21,7 @@ const ord = d => d+(d%10===1&&d!==11?'st':d%10===2&&d!==12?'nd':d%10===3&&d!==13
 /* CC: each TL's team works 2 due dates (all its TCs on the same 2); the supervisor covers 5 */
 const CC_TL_DUE = {L:[5,18], N:[1,5], M:[9,28]};
 const ccShare = d => (CC_CYC.find(([l])=>+l.slice(4)===d)||[0,.05])[1];
-const F0 = () => ({multi:'', outcome:'', fu:null, paid:null, due:[]});
+const F0 = () => ({multi:'', outcome:'', disp:'', tag:'', posb:'', fu:null, paid:null, due:[]});
 const PM = {
   borrow:{label:'Borrow', color:'#2563EB', kind:'loan', bkts:BKT_LOAN, start:6, cyc:'Cycle 6 Nov → 5 Dec'},
   cc:{label:'CC', color:'#059669', kind:'cc', bkts:BKT_LOAN, start:1, cyc:'Month from 1 Nov'},
@@ -189,6 +189,8 @@ function M(codes){
   return {codes, bk, resBk:rb, base, res, cases:base[0], pos:base[1], ptp, conn: contacted};
 }
 /* CC: due-date filter (summary) — each TC counts only its share on the selected due dates */
+const TAGS = ['Willing to pay','Financial difficulty','Dispute','Skip','Settlement request','Unwilling'];
+const POSB = [['lt25','< ₹25K',0,25e3],['25-50','₹25K – 50K',25e3,5e4],['50-1l','₹50K – 1L',5e4,1e5],['1-2l','₹1L – 2L',1e5,2e5],['gt2l','> ₹2L',2e5,Infinity]];
 const dueSel = () => kind()==='cc' && S.f.due.length ? S.f.due : null;
 function MW(codes){
   const sel=dueSel(); if(!sel) return M(codes);
@@ -429,6 +431,7 @@ function caseRows(){
     else if(k==='edl'){ Object.assign(c,{bucket:r[1], outcome:({Stable:'STAB',Norm:'NORM'})[r[5]]||r[5], pos:r[3], od:r[4], profile:r[6], disp: r[7]&&r[5]==='FWD'?'PTP':null, fu:dnum(r[7]), multi:false}); }
     else { Object.assign(c,{dpd:r[1], outcome:r[2], pos:r[3], od:r[4], emi:r[5], profile:r[6], disp:['RNR','PTP','CB','NC','PTP','PAID'][hash(u)%6], fu: hr(u,'fu')<.45? 14+Math.floor(hr(u,'fd')*14) : null, multi: hr(u,'m')<.1}); }
     c.dispDate = c.disp ? Math.max(meta().start, LAST-Math.floor(hr(u,'dd')*12)) : null;
+    c.tag = TAGS[hash(u+'tg')%TAGS.length];
     c.ptp = c.disp==='PTP' && c.outcome==='FWD' && c.fu!=null && c.fu>=LAST;
     c.paid = c.outcome!=='FWD' ? meta().start+Math.floor(hr(u,'lp')*(LAST-meta().start+1)) : (hr(u,'np')<.6 ? -Math.floor(hr(u,'lo')*25) : null);
     return c; });
@@ -437,26 +440,27 @@ function caseRows(){
 function caseCols(){
   const k=kind(), dash=MUT();
   const uuid = {k:'uuid', l:'UUID', f:c=>`<a class="pf-uuid" onclick="openProfile()" title="Open user profile">${esc(c.uuid)}</a>`};
-  const nm = {k:'name', l:'User Name', f:c=>esc(c.name)};
   const ph = {k:'ph', l:'User Phone', f:c=>`<span class="mono">${c.ph}</span>`};
   const out = {k:'outcome', l:'Outcome', i:'pf.flow', f:c=>flowChip(c.outcome)};
   const amt = (key,l,i) => ({k:key, l, i, r:1, s:1, f:c=>c[key]==null?dash:fRF(c[key])});
   const dt = (key,l,i) => ({k:key, l, i, s:1, f:c=>c[key]==null?dash:dl(c[key])});
   const tail = [{k:'disp', l:'Last Disposition', i:'pf.cat', f:c=>catChip(c.disp)}, dt('dispDate','Last Disposition Date','pf.dispdate'), dt('fu','Follow-up Date','pf.fu')];
-  const multi = {k:'multi', l:'Multi-Allocation', f:c=>c.multi?'<span class="pf-ch ptp">Multi</span>':'Single'};
   const paid = dt('paid','Last Paid Date','pf.lpd');
-  if(k==='cc') return [uuid,nm,{k:'bucket',l:'Bucket',f:c=>bk(c.bucket)},ph,dt('due','Due Date','pf.due'),out,amt('billed','Total Billed Amount','pf.rba'),amt('pos','POS','pf.pos'),amt('mindue','Min Due Amount','pf.mda'),amt('stab','Stab Amount','pf.ccstabamt'),
-    {k:'profile',l:'Profile Type',f:c=>esc(c.profile)},...tail,multi,paid,{k:'biz',l:'Business / Consumer',f:c=>esc(c.biz)},{k:'sec',l:'Secured / Unsecured',f:c=>esc(c.sec)}];
-  if(k==='edi') return [uuid,nm,{k:'dpd',l:'DPD',r:1,s:1,f:c=>fI(c.dpd)},ph,out,amt('pos','POS','pf.pos'),amt('od','Overdue Amount','pf.od'),amt('emi','EMI Amount','pf.ediemi'),
-    {k:'profile',l:'Profile Type',f:c=>esc(c.profile)},...tail,multi,paid];
-  return [uuid,nm,{k:'bucket',l:'Bucket',f:c=>bk(c.bucket)},ph,out,amt('pos','POS','pf.pos'),amt('od','Overdue Amount','pf.od'),
-    {k:'profile',l:k==='edl'?'Product Type':'Profile Type',i:k==='edl'?'pf.edlprod':'',f:c=>`<span class="mut">${esc(c.profile)}</span>`},...tail,paid,multi];
+  if(k==='cc') return [uuid,{k:'bucket',l:'Bucket',f:c=>bk(c.bucket)},ph,out,amt('billed','Total Billed Amount','pf.rba'),amt('pos','POS','pf.pos'),amt('mindue','Min Due Amount','pf.mda'),amt('stab','Stab Amount','pf.ccstabamt'),
+    {k:'profile',l:'Profile Type',f:c=>esc(c.profile)},...tail,paid,{k:'biz',l:'Business / Consumer',f:c=>esc(c.biz)},{k:'sec',l:'Secured / Unsecured',f:c=>esc(c.sec)}];
+  if(k==='edi') return [uuid,{k:'dpd',l:'DPD',r:1,s:1,f:c=>fI(c.dpd)},ph,out,amt('pos','POS','pf.pos'),amt('od','Overdue Amount','pf.od'),amt('emi','EMI Amount','pf.ediemi'),
+    {k:'profile',l:'Profile Type',f:c=>esc(c.profile)},...tail,paid];
+  return [uuid,{k:'bucket',l:'Bucket',f:c=>bk(c.bucket)},ph,out,amt('pos','POS','pf.pos'),amt('od','Overdue Amount','pf.od'),
+    {k:'profile',l:k==='edl'?'Product Type':'Profile Type',i:k==='edl'?'pf.edlprod':'',f:c=>`<span class="mut">${esc(c.profile)}</span>`},...tail,paid];
 }
 function caseFilter(c){
   const q=S.q.trim().toLowerCase(), f=S.f;
   if(q){ const digits=q.replace(/\D/g,''); const hit = String(c.uuid).toLowerCase().includes(q) || c.name.toLowerCase().includes(q) || (digits.length>=2 && c.ph.includes(digits)); if(!hit) return false; }
   if(f.multi && (f.multi==='multi') !== c.multi) return false;
   if(f.outcome && c.outcome!==f.outcome) return false;
+  if(f.disp && (c.disp||'none')!==f.disp) return false;
+  if(f.tag && c.tag!==f.tag) return false;
+  if(f.posb){ const b=POSB.find(x=>x[0]===f.posb); if(!(c.pos>=b[2] && c.pos<b[3])) return false; }
   for(const k of ['fu','paid']){ const r=f[k]; if(!r) continue; if(r==='none'){ if(c[k]!=null) return false; continue; } if(c[k]==null || c[k]<r.a || c[k]>r.b) return false; }
   if(kind()==='cc' && f.due.length && !f.due.includes(c.due)) return false;
   return true;
@@ -469,6 +473,9 @@ function cases(v){
   const tools = `<div class="pf-tools">
      ${sel('multi','Multi-allocation',[['multi','Multi'],['single','Single']])}
      ${sel('outcome','Outcome',OUTCOMES[kind()].map(o=>[o,o]))}
+     ${sel('disp','Last Disposition',[...new Set(caseRows().map(c=>c.disp||'none'))].sort().map(d=>[d,d==='none'?'Not set':d]))}
+     ${sel('tag','Collection tag',TAGS.map(t=>[t,t]))}
+     ${sel('posb','POS Band',POSB.map(b=>[b[0],b[1]]))}
      ${kind()==='cc'? dueBtn() : ''}
      ${dateBtn('fu','Follow-up date')}
      ${dateBtn('paid','Last paid date')}
