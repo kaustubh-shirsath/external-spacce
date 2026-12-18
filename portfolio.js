@@ -616,15 +616,9 @@ const isoOf = d => d<=0 ? `2026-10-${String(d+31).padStart(2,'0')}` : d>30 ? `20
 function isoNum(v){ if(!v) return null; const [y,m,d]=v.split('-').map(Number); if(y!==2026) return m? (y<2026? -99 : 99) : null; return m===11? d : m===10? d-31 : m===12? d+30 : (m<10? -99 : 99); }
 function drLabel(r){ if(!r) return 'All'; if(r==='none') return 'Not set'; const a=r.a<=-99?null:r.a, b=r.b>=99?null:r.b; if(a!=null&&b!=null) return a===b? dl(a) : `${dl(a)} – ${dl(b)}`; return a!=null? `from ${dl(a)}` : `till ${dl(b)}`; }
 function dateBtn(k,label){
-  const r=S.f[k], st=meta().start;
-  const pre = k==='fu'
-    ? [[`Today`,LAST,LAST],['Next 7 days',LAST+1,LAST+7],['Missed',st,LAST-1]]
-    : [['This cycle',st,LAST],['Last 7 days',LAST-6,LAST],['Before this cycle',-99,st-1]];
+  const r=S.f[k]==='none'? null : S.f[k];
   const pop = S.pop==='dr:'+k ? `<div class="pf-pop pf-drpop" onclick="event.stopPropagation()">
-     <h4>${label}</h4>
-     <div class="pf-presets">${pre.map(([l,a,b])=>`<button class="pf-fc ${r&&r.a===a&&r.b===b?'on':''}" onclick="pf.dr('${k}',${a},${b})">${l}</button>`).join('')}<button class="pf-fc ${r==='none'?'on':''}" onclick="pf.dr('${k}','none')">${k==='fu'?'Not set':'Never paid'}</button></div>
-     <h4>Custom range</h4>
-     <div class="pf-dates"><label>From<input type="date" id="pfDrA" value="${r&&r!=='none'&&r.a>-99?isoOf(r.a):''}"></label><label>To<input type="date" id="pfDrB" value="${r&&r!=='none'&&r.b<99?isoOf(r.b):''}"></label></div>
+     <div class="pf-dates"><label>From<input type="date" id="pfDrA" value="${r&&r.a>-99?isoOf(r.a):''}"></label><label>To<input type="date" id="pfDrB" value="${r&&r.b<99?isoOf(r.b):''}"></label></div>
      <div class="acts"><button class="pf-btn sm" onclick="pf.dr('${k}',null)">Clear</button><button class="pf-btn sm pri" onclick="pf.drApply('${k}')">Apply</button></div></div>` : '';
   return `<div class="pf-dd"><button class="pf-flt pf-fltbtn ${r?'on':''}" onclick="pf.pop(event,'dr:${k}')"><span>${label}</span>${CAL}<b>${drLabel(r)}</b><span class="chev"></span></button>${pop}</div>`;
 }
