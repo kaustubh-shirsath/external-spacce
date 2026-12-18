@@ -572,7 +572,7 @@ function cases(v){
      ${kind()==='cc'? dueBtn() : ''}
      ${dateBtn('fu','Follow-up')}
      ${dateBtn('paid','Last paid')}
-     ${more.map(k=>sel(k)).join('')}</div>
+     ${more.map(k=>sel(k)).join('')}<button class="pf-btn sm" style="margin-left:auto" onclick="downloadPortfolio()">⤓ Download</button></div>
      ${chips.length? `<div class="pf-chips">${chips.map(([k,t])=>`<span class="pf-chip">${esc(t)}<button onclick="pf.unf('${k}')" aria-label="Remove">×</button></span>`).join('')}<button class="pf-chipclr" onclick="pf.clearF()">Clear all</button></div>` : ''}`;
   let body;
   if(!isMine){
@@ -593,7 +593,7 @@ function cases(v){
       <select onchange="pf.per(+this.value)">${[10,25,50].map(n=>`<option value="${n}" ${S.per===n?'selected':''}>${n} / page</option>`).join('')}</select></div>`;
   }
   const n = isMine ? D.rowsTotal : (isEDI()? E([code],LAST).Total[0] : M([code]).cases);
-  return `<div class="pf-card"><div class="pf-card-h"><h3>Assigned Cases (${fI(n)})</h3><button class="pf-btn sm" onclick="downloadPortfolio()">⤓ Download</button></div>${tools}${body}</div>`;
+  return `<div class="pf-card">${tools}${body}</div>`;
 }
 /* CC due-date multiselect (1–31) */
 function sbBtn(){
