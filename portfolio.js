@@ -12,8 +12,8 @@
 const D0 = window.PF_DATA;
 const LAST = 20;
 const BKT_LOAN = ['Bkt 0','Bkt 1','Bkt 2','Bkt 3','Bkt 4','Bkt 5','Bkt 6','Bkt 6+'];
-const BKT_EDL = ['SMA - 0','SMA - 1','SMA - 2','SS - 1','SS - 2','SS - 3','180+'];
-const DPD_EDI = ['DPD 1–7','DPD 8–15','DPD 16–30','DPD 31–60','DPD 61–90','DPD 90+'];
+const BKT_EDL = ['SMA 0','SMA 1','SMA 2','SS 1','SS 2','SS 3','180+'];
+const DPD_EDI = ['DPD 1–2','DPD 3–6','DPD 7–15','DPD 16–30','DPD 30+'];  /* as in EDI MIS */
 /* CC due dates — share of CC cases by bill due day, 6 Nov – 5 Dec 2026 cycle (top 7 days). Filter offers 1–31 */
 const CC_CYC = [['Due 1',.06],['Due 5',.35],['Due 9',.14],['Due 10',.04],['Due 15',.05],['Due 18',.21],['Due 28',.15]];
 const CC_DUE = CC_CYC.map(([l])=>+l.slice(4));
@@ -26,7 +26,7 @@ const PM = {
   borrow:{label:'Borrow', color:'#2563EB', kind:'loan', bkts:BKT_LOAN, start:6, cyc:'Cycle 6 Nov → 5 Dec'},
   cc:{label:'CC', color:'#059669', kind:'cc', bkts:BKT_LOAN, start:1, cyc:'Month from 1 Nov'},
   edi:{label:'EDI', color:'#D97706', kind:'edi', bkts:DPD_EDI, start:1, cyc:'Month from 1 Nov · daily allocation'},
-  edl:{label:'EDL', color:'#7C3AED', kind:'edl', bkts:BKT_LOAN, start:6, cyc:'Cycle 6 Nov → 5 Dec'},
+  edl:{label:'EDL', color:'#7C3AED', kind:'edl', bkts:BKT_EDL, start:6, cyc:'Cycle 6 Nov → 5 Dec'},
 };
 
 /* ---------- seeded helpers (illustrative fields) ---------- */
@@ -53,9 +53,9 @@ const SHAPE = {
     bk:[['Bkt 0',28,11120],['Bkt 1',3,1071],['Bkt 2',2,15],['Bkt 3',2,16],['Bkt 4',2,12],['Bkt 5',2,5]] },
   edi:{ sups:[{id:'S3', tls:[['G',2]], direct:1},{id:'S4', tls:[['I',1]], direct:0}], cases:{G01:376, G02:305, S3D1:61, I01:1} },
   edl:{ sups:[{id:'S6', tls:[['N',13],['O',12],['P',9],['Q',7],['R',6]], direct:3},{id:'S7', tls:[], direct:1}],
-    bk:[['Bkt 0',13,819],['Bkt 1',14,780],['Bkt 2',17,1911],['Bkt 3',30,60913],['Bkt 4',4,8],['Bkt 5',5,6],['Bkt 6',10,10],['Bkt 6+',27,2806]] },
+    /* Bkt 0–5 → SMA 0–2, SS 1–3; Bkt 6 + 6+ → 180+ */
+    bk:[['SMA 0',13,819],['SMA 1',14,780],['SMA 2',17,1911],['SS 1',30,60913],['SS 2',4,8],['SS 3',5,6],['180+',37,2816]] },
 };
-const EDL_MAP = {'SMA - 0':'Bkt 0','SMA - 1':'Bkt 1','SMA - 2':'Bkt 2','SS - 1':'Bkt 3','SS - 2':'Bkt 4','SS - 3':'Bkt 5','180+':'Bkt 6'};
 const hexId = R => Math.floor(R()*0xffffffff).toString(16).padStart(8,'0');
 function teamCodes(sh){
   const tls=[], tcs={}, order=[];
@@ -65,18 +65,19 @@ function teamCodes(sh){
 }
 /* per-case economics and resolution per bucket, from the old real pull; missing buckets borrow the nearest lower one */
 function econOf(p, old){
-  const mb = b => p==='edl' ? (EDL_MAP[b]||b) : b, al={}, rs={}, dayW={};
+  const mb = b => p==='edl' ? b.replace(' - ',' ') : b, al={}, rs={}, dayW={};
   Object.values(old.tcs).forEach(t=>Object.entries(t.b).forEach(([b,v])=>al[mb(b)]=add(al[mb(b)],v)));
   Object.values(old.res||{}).forEach(bb=>Object.entries(bb).forEach(([b,days])=>Object.entries(days).forEach(([d,v])=>{ rs[mb(b)]=add(rs[mb(b)],v); dayW[d]=nz(dayW[d])+nz(v[0]); })));
   const out={}; let last=null;
-  BKT_LOAN.forEach((b,i)=>{
+  const BK=PM[p].bkts;
+  BK.forEach((b,i)=>{
     const a=al[b], r=rs[b];
     if(a && a[0]){ const n=a[0]; const rn=r?nz(r[0]):0;
       last={i, pos:a[1]/n, od:a[2]/n, one:a[3]/n, paid:a[4]/n, rr: Math.max(.02, rn/n), rpos: rn? r[1]/rn : a[1]/n,
             sp: rn? [nz(r[2])/rn, nz(r[3])/rn] : [.6,.3]}; out[b]=last; }
     else if(last){ const g=i-last.i; out[b]=Object.assign({}, last, {od:last.od*(1+.25*g), rr:Math.max(.02,last.rr*Math.pow(.6,g))}); }
   });
-  BKT_LOAN.forEach(b=>{ if(!out[b]) out[b]=out[Object.keys(out)[0]]; });
+  BK.forEach(b=>{ if(!out[b]) out[b]=out[Object.keys(out)[0]]; });
   let conn=0, ptp=0, n=0; Object.entries(old.snap||{}).forEach(([c,days])=>{ const s=days[LAST]; if(s){ conn+=nz(s.s[0]); ptp+=nz(s.s[1]); } n+=Object.values(old.tcs[c]?.b||{}).reduce((x,v)=>x+v[0],0); });
   return {bk:out, dayW, cr: n? conn/n : .28, pr: n? ptp/n : .02};
 }
@@ -117,19 +118,19 @@ function buildTeam(p){
 /* ---------- EDI: real team shape and cycle case counts; daily DPD-band numbers are generated ---------- */
 (function genEDI(){
   const R=rng(42), sh=SHAPE.edi, {tls, tcs} = teamCodes(sh), daily={};
-  const share=[.34,.22,.16,.1,.08,.1], avgPos=[62000,58000,54000,51000,47000,44000], rate=[.34,.21,.13,.07,.045,.025];
+  const share=[.3,.24,.2,.14,.12], avgPos=[62000,59000,55000,51000,46000], rate=[.38,.26,.15,.08,.035];
   Object.keys(tcs).forEach(c=>{ const cyc=sh.cases[c]||0; daily[c]={};
     for(let d=1; d<=LAST; d++){ daily[c][d]={}; DPD_EDI.forEach((b,k)=>{ const a=Math.round(cyc*.35*share[k]*(.85+R()*.3)); const pos=a*avgPos[k]*(.9+R()*.2); const res=Math.round(a*rate[k]*(.6+R()*.8));
       daily[c][d][b]=[a, pos, res, res*avgPos[k]*(.85+R()*.3), Math.round(a*(.08+R()*.1)), Math.round(a*(.32+R()*.22))]; }); } });
   const pc='G01', persona=[pc,'G','S3'], rows=[], R2=rng(7);
-  const dpdOf = k => [[1,7],[8,15],[16,30],[31,60],[61,90],[91,140]][k];
+  const dpdOf = k => [[1,2],[3,6],[7,15],[16,30],[31,90]][k];
   DPD_EDI.forEach((b,k)=>{ const n=daily[pc][LAST][b][0]; for(let i=0;i<n;i++){ const [lo,hi]=dpdOf(k); const dpd=lo+Math.floor(R2()*(hi-lo+1)); const emi=Math.round((300+R2()*1200)/10)*10;
     rows.push([hexId(R2),dpd,R2()<rate[k]?'PAID':'FWD',Math.round(avgPos[k]*(.5+R2())),emi*dpd,emi,['kirana','self-employed','salaried','merchant'][Math.floor(R2()*4)]]); } });
   D0.edi = {tls, tcs, daily, persona, rows, rowsTotal: rows.length};
 })();
 
 /* ---------- state ---------- */
-const S = { role:'tc', product:'borrow', tab:'cases', drillTC:null, drillTL:null, sel:null, sort:{k:null,d:-1}, q:'', page:1, per:10, pop:null, from:6, to:LAST,
+const S = { fold:new Set(), role:'tc', product:'borrow', tab:'cases', drillTC:null, drillTL:null, sel:null, sort:{k:null,d:-1}, q:'', page:1, per:10, pop:null, from:6, to:LAST,
   f:F0() };
 
 /* ---------- formatting ---------- */
@@ -394,19 +395,22 @@ function teamSummary(v){
   out.push({cells:[`<b>Overall</b>`, `<span class="sub">${sup? (n=>`${n} ${n===1?'TL':'TLs'} · `)(shown.filter(u=>!u.direct).length) : ''}${unitTC(shown.reduce((x,u)=>x+u.codes.length,0))}</span>`], v:overall||perfVals(null,null,0,0), cls:'tot'});
   groups.forEach(b=>{
     const tv = val(v.codes,b,'T'); if(!tv) return;
-    out.push({cells:[bk(b), '<b>Total</b>'], v:tv, cls:'gtot'});
-    sortU(units.map(u=>({u, v:val(u.codes,b,u.id)})).filter(r=>r.v)).forEach(r=>
+    const shut=S.fold.has(b);
+    out.push({cells:[`<span class="pf-fold">${shut?'▸':'▾'}</span>${bk(b)}`, `<b>Total</b>${shut?` <span class="sub">${(n=>`${n} ${who}${n===1?'':'s'}`)(units.filter(u=>val(u.codes,b,u.id)).length)} hidden</span>`:''}`], v:tv, cls:'gtot', onclick:`pf.fold('${b}')`, fold:1});
+    if(!shut) sortU(units.map(u=>({u, v:val(u.codes,b,u.id)})).filter(r=>r.v)).forEach(r=>
       out.push({cells:[`<span class="mut">${esc(b)}</span>`, uLab(r.u)], v:r.v, onclick:click(r.u)}));
   });
   const sk=S.sort.k, sd=S.sort.d;
   const th = cols.map(c=>`<th class="r sort ${sk===c.k?'sorted':''}" onclick="pf.sort('${c.k}')">${c.l}${c.i?' '+ib(c.i):''}<span class="ar">${sk===c.k?(sd>0?'▲':'▼'):'⇅'}</span></th>`).join('');
   const table = `<div class="pf-scroll"><table class="pf-t pf-grp"><thead><tr>${heads.map((h,i)=>`<th class="${i===0?'stk':''}">${h}</th>`).join('')}${th}<th></th></tr></thead><tbody>${
-    out.map(r=>`<tr class="${r.cls||''}" ${r.onclick?`onclick="${r.onclick}" style="cursor:pointer"`:''}>${r.cells.map((c,i)=>`<td class="${i===0?'stk':''}">${c}</td>`).join('')}${cols.map(c=>`<td class="r">${c.f(r.v)}</td>`).join('')}<td>${r.onclick?'<span class="pf-go">›</span>':''}</td></tr>`).join('')
+    out.map(r=>`<tr class="${r.cls||''}" ${r.onclick?`onclick="${r.onclick}" style="cursor:pointer"`:''}>${r.cells.map((c,i)=>`<td class="${i===0?'stk':''}">${c}</td>`).join('')}${cols.map(c=>`<td class="r">${c.f(r.v)}</td>`).join('')}<td>${r.onclick&&!r.fold?'<span class="pf-go">›</span>':''}</td></tr>`).join('')
   }</tbody></table></div>`;
+  const allShut = groups.every(b=>S.fold.has(b));
+  const foldBar = `<div class="pf-foldbar"><span>${edi?'DPD bands':'Buckets'}:</span><button class="pf-btn sm" onclick="pf.foldAll(${allShut?0:1})">${allShut?'Expand all':'Collapse all'}</button><span class="mut">Click a ${edi?'band':'bucket'} row to expand / collapse</span></div>`;
   const title = edi ? (S.tab==='daily' ? ['Daily Performance Summary', dl(S.to)] : ['MTD Performance Summary', `daily average ${dl(S.from)} – ${dl(S.to)}`])
               : waiver ? ['Waiver Summary','illustrative'] : ['Performance Summary', `resolved ${rangeLbl()}`];
   const lvl = (edi ? 'DPD → '+who : 'Bucket → '+who)+dueNote();
-  return card(title[0], `${scope} · ${lvl} · ${title[1]} · click a ${who} to open`, table, waiver? 'Waiver % = (Collectable − Penal Collected) ÷ Collectable.' : '');
+  return card(title[0], `${scope} · ${lvl} · ${title[1]} · click a ${who} to open`, foldBar+table, waiver? 'Waiver % = (Collectable − Penal Collected) ÷ Collectable.' : '');
 }
 
 /* ---------- TC: Cases tab ---------- */
@@ -553,7 +557,7 @@ Object.assign(INFO, {
 });
 
 /* ---------- actions ---------- */
-const reset = () => { S.drillTC=null; S.drillTL=null; S.sel=null; S.sort={k:null,d:-1}; S.q=''; S.page=1; S.pop=null; S.f=F0(); };
+const reset = () => { S.fold=new Set(); S.drillTC=null; S.drillTL=null; S.sel=null; S.sort={k:null,d:-1}; S.q=''; S.page=1; S.pop=null; S.f=F0(); };
 window.pf = {
   role(r){ S.role=r; reset(); S.tab=defTab(r==='tc'?'tc':'x'); render(); },
   product(p){ S.product=p; reset(); S._cache=null; S.from=meta().start; S.to=LAST; S.tab=defTab(view().mode); render(); },
@@ -561,6 +565,8 @@ window.pf = {
   home(){ if(S.drillTL) S.sel=null; S.drillTC=null; S.drillTL=null; S.q=''; S.tab=defTab('x'); render(); },
   drillTL(t){ S.drillTL=t; S.drillTC=null; S.sel=null; S.q=''; S.sort={k:null,d:-1}; render(); window.scrollTo({top:0,behavior:'smooth'}); },
   drillTC(c){ S.drillTC=c; S.tab= c===data().persona[0]?'cases':'summary'; S.q=''; S.page=1; S.sort={k:null,d:-1}; render(); window.scrollTo({top:0,behavior:'smooth'}); },
+  fold(b){ S.fold.has(b)? S.fold.delete(b) : S.fold.add(b); render(); },
+  foldAll(on){ S.fold = on ? new Set(isEDI()? DPD_EDI : meta().bkts) : new Set(); render(); },
   sort(k){ if(S.sort.k===k) S.sort.d*=-1; else { S.sort.k=k; S.sort.d=-1; } S.page=1; render(); },
   filt(k,val){ S.f[k]=val; S.page=1; render(); },
   clearF(){ S.f=F0(); S.page=1; render(); },
