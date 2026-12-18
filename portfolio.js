@@ -228,11 +228,11 @@ function perfVals(b,r,ptp,conn){
 }
 /* Flows vs Recovery: Borrow / CC Bkt 0–3 = flows, Bkt 4+ = recovery; EDL SMA 0–2 = flows, SS 1+ = recovery */
 const isRec = b => S.product!=='edi' && meta().bkts.indexOf(b) >= (S.product==='edl'?3:4);
-const REC_RATE = .5; /* dummy: recovered amount = 50% of resolved POS in recovery buckets */
+const REC_RATE = .5; /* dummy: recovered amount = 50% of resolved POS (all buckets) */
 function frSplit(m, only){
   const o={resPos:0, fPos:0, recAmt:0, rPos:0};
   Object.keys(m.bk).forEach(b=>{ if(only && b!==only) return; const pos=nz(m.bk[b][1]), res=nz((m.resBk[b]||[])[1]);
-    if(isRec(b)){ o.rPos+=pos; o.recAmt+=res*REC_RATE; } else { o.fPos+=pos; o.resPos+=res; } });
+    o.fPos+=pos; o.resPos+=res; o.rPos+=pos; o.recAmt+=res*REC_RATE; });
   return o;
 }
 /* waiver: illustrative — waiver fields are not in the MIS pull (live: cops-svc waivers) */
@@ -627,8 +627,8 @@ Object.assign(INFO, {
   'pf.cases':{t:'Allocated Cases', f:'Cases allocated to the agent (one row per customer). Borrow: current_month_collections_mis · CC: current_month_collections_mis_cc · EDL: bank_collections_mis · EDI: EDI MIS, allocated that day.'},
   'pf.pos':{t:'POS', f:'Principal outstanding, ₹. EDL: principal_outstanding.'},
   'pf.od':{t:'Overdue Amount', f:'Total overdue to clear the bucket. Borrow: MIS emi · EDL: total_overdue · EDI: EMI × DPD.'},
-  'pf.posres':{t:'Resolved POS', f:'Flow buckets only (Borrow / CC Bkt 0–3, EDL SMA 0–2). POS of cases that left FWD and are still resolved. % of flow allocated POS.'},
-  'pf.recamt':{t:'Recovered Amount', f:'Recovery buckets only (Borrow / CC Bkt 4+, EDL SS 1+). Amount collected. % of recovery allocated POS.'},
+  'pf.posres':{t:'Resolved POS', f:'All buckets. POS of cases that left FWD and are still resolved. % of allocated POS.'},
+  'pf.recamt':{t:'Recovered Amount', f:'All buckets. Amount collected. % of allocated POS.'},
   'pf.stblpos':{t:'STAB POS', f:'POS of resolved cases now STAB (paid 1 EMI, bucket held). % of allocated POS.', n:'Live: monthlyPOSAmount.stable (agent-summary).'},
   'pf.rbnormpos':{t:'Rollback + NORM POS', f:'POS of resolved cases now RB or NORM. % of allocated POS.', n:'Live: monthlyPOSAmount.rollback + normalized.'},
   'pf.mindue':{t:'Min Due', f:'POS of CC cases resolved as MINDUE_PAID. % of allocated POS.'},
