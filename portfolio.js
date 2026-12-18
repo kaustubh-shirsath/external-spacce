@@ -287,13 +287,13 @@ function render(){
   if(!validTab(v)) S.tab=defTab(v.mode);
   let body;
   if(v.mode==='tc') body = S.tab==='summary' ? tcSummary(v) : cases(v);
-  else body = teamSummary(v);
+  else body = S.tab==='disp' ? dispSummary(v) : teamSummary(v);
   root.innerHTML = head(v) + productTabs() + subTabs(v) + `<div class="pf-body">${body}</div>`;
   const u=document.getElementById('pfUser'); const D=data();
   if(u) u.innerHTML = `<span class="avatar"></span>${S.role==='tc'? tcLabel(D.persona[0]) : S.role==='tl'? tlLabel(D.persona[1]) : 'Supervisor '+D.persona[2]}`;
 }
 window.pfRender = render;
-function validTab(v){ const ok = v.mode==='tc' ? ['cases','summary'] : (isEDI()? ['daily','mtd'] : ['perf','waiver']); return ok.includes(S.tab); }
+function validTab(v){ const ok = v.mode==='tc' ? ['cases','summary'] : (isEDI()? ['daily','mtd','disp'] : ['perf','waiver','disp']); return ok.includes(S.tab); }
 
 /* ---------- header ---------- */
 function head(v){
@@ -323,7 +323,7 @@ function productTabs(){
     `<button class="${S.product===k?'on':''}" onclick="pf.product('${k}')"><span class="dot" style="background:${p.color}"></span>${p.label} <span class="c">(${fI(productCount(k))})</span></button>`).join('')}</div>`;
 }
 function subTabs(v){
-  const list = v.mode==='tc' ? [['cases','Cases'],['summary','Summary']] : (isEDI()? [['daily','Daily Summary'],['mtd','MTD Summary']] : [['perf','Performance Summary'],['waiver','Waiver Summary']]);
+  const list = v.mode==='tc' ? [['cases','Cases'],['summary','Summary']] : (isEDI()? [['daily','Daily Summary'],['mtd','MTD Summary'],['disp','Disposition Summary']] : [['perf','Performance Summary'],['waiver','Waiver Summary'],['disp','Disposition Summary']]);
   const lbl = isEDI() ? (S.from===S.to? `Day ${dl(S.to)}` : `MTD ${rangeLbl()} · day ${dl(S.to)}`) : `${rangeLbl()}${isFull()?' · Full cycle':''}`;
   const dbtn = `<div class="pf-dd"><button class="pf-ddbtn dark pf-datebtn ${isFull()?'':'act'}" onclick="pf.pop(event,'date')">${CAL} ${lbl}<span class="chev"></span></button>${S.pop==='date'? datePop():''}</div>`;
   return `<div class="pf-tabs"><div class="tl">${list.map(([k,l])=>`<button class="pf-tab ${S.tab===k?'on':''}" onclick="pf.tab('${k}')">${l}</button>`).join('')}</div>
@@ -380,6 +380,46 @@ function tcSummary(v){
   const lvl = 'bucket level + overall'+dueNote();
   return card('Performance Summary', `${scope} · ${lvl} · resolved ${rangeLbl()}`, matrix('Bucket', perfCols(), pr))
        + card('Waiver Summary', `${scope} · ${lvl} · illustrative`, matrix('Bucket', WV_COLS, wr), 'Waiver % = (Collectable − Penal Collected) ÷ Collectable.');
+}
+/* ---------- Disposition Summary (TL / Supervisor): allocated users + POS by last disposition ---------- */
+const DISP_BASE = {PTP:.2, RNR:.3, NC:.12, CB:.08, Voicemail:.05, Paid:.08, 'No disposition':.17};
+const dispList = () => Object.keys(DISP_BASE).filter(d=>d!=='Voicemail' || kind()==='cc');
+function dispOf(code){ /* users and POS of one TC split by disposition (dummy shares, stable per TC) */
+  let n, pos;
+  if(isEDI()){ const t=E([code],LAST).Total; n=t[0]; pos=t[1]; } else { const m=MW([code]); n=m.cases; pos=m.pos; }
+  const L=dispList(), w=L.map(d=>DISP_BASE[d]*(.6+.8*hr(code,'d'+d))), sw=w.reduce((a,b)=>a+b,0);
+  const out={}; L.forEach((d,i)=>{ out[d]={users:n*w[i]/sw, pos:pos*w[i]/sw*(.85+.3*hr(code,'p'+d))}; }); return out;
+}
+function dispSummary(v){
+  const sup = v.mode==='sup';
+  const units = sup ? myTLs().map(t=>({id:t.id, codes:v.codes.filter(c=>tlOf(c)===t.id)})).filter(u=>u.codes.length)
+                        .concat(v.codes.filter(c=>!tlOf(c)).map(c=>({id:c, codes:[c], direct:true})))
+                    : v.codes.map(c=>({id:c, codes:[c]}));
+  const uLab = u => u.direct ? `${tcLabel(u.id)} <span class="sub">no TL</span>` : sup ? `${tlLabel(u.id)} <span class="sub">${unitTC(u.codes.length)}</span>` : tcLabel(u.id);
+  const click = u => sup && !u.direct ? `pf.drillTL('${u.id}')` : `pf.drillTC('${u.id}')`;
+  const who = sup ? 'TL' : 'TC';
+  const per={}; v.codes.forEach(c=>per[c]=dispOf(c));
+  const agg = (codes,d) => codes.reduce((a,c)=>({users:a.users+per[c][d].users, pos:a.pos+per[c][d].pos}),{users:0,pos:0});
+  const L=dispList(), tot = L.reduce((a,d)=>{ const x=agg(v.codes,d); return {users:a.users+x.users, pos:a.pos+x.pos}; },{users:0,pos:0});
+  const uTot = {}; units.forEach(u=>uTot[u.id]=L.reduce((a,d)=>{ const x=agg(u.codes,d); return {users:a.users+x.users, pos:a.pos+x.pos}; },{users:0,pos:0}));
+  const cols = [
+    {k:'users', l:'Allocated Users', f:x=>`${fI(Math.round(x.users))}<span class="sub">${fP(x.uDen? x.users/x.uDen : null)}</span>`},
+    {k:'pos', l:'Allocated POS', f:x=>`${fR(x.pos)}<span class="sub">${fP(x.pDen? x.pos/x.pDen : null)}</span>`}];
+  const sk=S.sort.k, sd=S.sort.d;
+  const out=[{cells:['<b>Overall</b>', `<span class="sub">${sup? (n=>`${n} ${n===1?'TL':'TLs'} · `)(units.filter(u=>!u.direct).length) : ''}${unitTC(v.codes.length)}</span>`], v:{...tot, uDen:tot.users, pDen:tot.pos}, cls:'tot'}];
+  L.forEach(d=>{
+    const t=agg(v.codes,d); if(t.users<.5) return; const key='d:'+d, shut=S.fold.has(key);
+    out.push({cells:[`<span class="pf-fold">${shut?'▸':'▾'}</span>${bk(d)}`, '<b>Total</b>'], v:{...t, uDen:tot.users, pDen:tot.pos}, cls:'gtot', onclick:`pf.fold('${key}')`, fold:1});
+    if(shut) return;
+    let rs = units.map(u=>({u, v:{...agg(u.codes,d), uDen:uTot[u.id].users, pDen:uTot[u.id].pos}})).filter(r=>r.v.users>=.5);
+    if(sk==='users'||sk==='pos') rs.sort((a,b)=>(a.v[sk]-b.v[sk])*sd);
+    rs.forEach(r=>out.push({cells:[`<span class="mut">${esc(d)}</span>`, uLab(r.u)], v:r.v, onclick:click(r.u)}));
+  });
+  const th = cols.map(c=>`<th class="r sort ${sk===c.k?'sorted':''}" onclick="pf.sort('${c.k}')">${c.l}<span class="ar">${sk===c.k?(sd>0?'▲':'▼'):'⇅'}</span></th>`).join('');
+  const table = `<div class="pf-scroll"><table class="pf-t pf-grp"><thead><tr><th class="stk">Last Disposition</th><th>${who}</th>${th}<th></th></tr></thead><tbody>${
+    out.map(r=>`<tr class="${r.cls||''}" ${r.onclick?`onclick="${r.onclick}" style="cursor:pointer"`:''}>${r.cells.map((c,i)=>`<td class="${i===0?'stk':''}">${c}</td>`).join('')}${cols.map(c=>`<td class="r">${c.f(r.v)}</td>`).join('')}<td>${r.onclick&&!r.fold?'<span class="pf-go">›</span>':''}</td></tr>`).join('')
+  }</tbody></table></div>`;
+  return card('Disposition Summary', '', table);
 }
 function teamSummary(v){
   const sup = v.mode==='sup', k=kind(), cc=k==='cc', edi=k==='edi';
