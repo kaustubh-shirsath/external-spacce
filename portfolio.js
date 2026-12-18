@@ -21,7 +21,7 @@ const ord = d => d+(d%10===1&&d!==11?'st':d%10===2&&d!==12?'nd':d%10===3&&d!==13
 /* CC: each TL's team works 2 due dates (all its TCs on the same 2); the supervisor covers 5 */
 const CC_TL_DUE = {L:[5,18], N:[1,5], M:[9,28]};
 const ccShare = d => (CC_CYC.find(([l])=>+l.slice(4)===d)||[0,.05])[1];
-const F0 = () => ({multi:'', outcome:'', disp:'', tag:'', posb:'', fu:null, paid:null, due:[]});
+const F0 = () => ({multi:'', outcome:'', disp:'', tag:'', posb:'', ap:'', fu:null, paid:null, due:[]});
 const PM = {
   borrow:{label:'Borrow', color:'#2563EB', kind:'loan', bkts:BKT_LOAN, start:6, cyc:'Cycle 6 Nov → 5 Dec'},
   cc:{label:'CC', color:'#059669', kind:'cc', bkts:BKT_LOAN, start:1, cyc:'Month from 1 Nov'},
@@ -432,6 +432,8 @@ function caseRows(){
     else { Object.assign(c,{dpd:r[1], outcome:r[2], pos:r[3], od:r[4], emi:r[5], profile:r[6], disp:['RNR','PTP','CB','NC','PTP','PAID'][hash(u)%6], fu: hr(u,'fu')<.45? 14+Math.floor(hr(u,'fd')*14) : null, multi: hr(u,'m')<.1}); }
     c.dispDate = c.disp ? Math.max(meta().start, LAST-Math.floor(hr(u,'dd')*12)) : null;
     c.tag = TAGS[hash(u+'tg')%TAGS.length];
+    c.ap = hr(u,'ap')<.55;
+    if(c.dpd!=null) c.maxdpd = c.dpd + (hr(u,'mx')<.4 ? 0 : Math.ceil(hr(u,'mv')*20));
     c.ptp = c.disp==='PTP' && c.outcome==='FWD' && c.fu!=null && c.fu>=LAST;
     c.paid = c.outcome!=='FWD' ? meta().start+Math.floor(hr(u,'lp')*(LAST-meta().start+1)) : (hr(u,'np')<.6 ? -Math.floor(hr(u,'lo')*25) : null);
     return c; });
@@ -448,7 +450,7 @@ function caseCols(){
   const paid = dt('paid','Last Paid Date','pf.lpd');
   if(k==='cc') return [uuid,{k:'bucket',l:'Bucket',f:c=>bk(c.bucket)},ph,out,amt('billed','Total Billed Amount','pf.rba'),amt('pos','POS','pf.pos'),amt('mindue','Min Due Amount','pf.mda'),amt('stab','Stab Amount','pf.ccstabamt'),
     {k:'profile',l:'Profile Type',f:c=>esc(c.profile)},...tail,paid,{k:'biz',l:'Business / Consumer',f:c=>esc(c.biz)},{k:'sec',l:'Secured / Unsecured',f:c=>esc(c.sec)}];
-  if(k==='edi') return [uuid,{k:'dpd',l:'DPD',r:1,s:1,f:c=>fI(c.dpd)},ph,out,amt('pos','POS','pf.pos'),amt('od','Overdue Amount','pf.od'),amt('emi','EMI Amount','pf.ediemi'),
+  if(k==='edi') return [uuid,{k:'dpd',l:'DPD',r:1,s:1,f:c=>fI(c.dpd)},{k:'maxdpd',l:'Max DPD',r:1,s:1,f:c=>fI(c.maxdpd)},ph,out,amt('pos','POS','pf.pos'),amt('od','Overdue Amount','pf.od'),amt('emi','EMI Amount','pf.ediemi'),{k:'ap',l:'Autopay',f:c=>c.ap?'True':'False'},
     {k:'profile',l:'Profile Type',f:c=>esc(c.profile)},...tail,paid];
   return [uuid,{k:'bucket',l:'Bucket',f:c=>bk(c.bucket)},ph,out,amt('pos','POS','pf.pos'),amt('od','Overdue Amount','pf.od'),
     {k:'profile',l:k==='edl'?'Product Type':'Profile Type',i:k==='edl'?'pf.edlprod':'',f:c=>`<span class="mut">${esc(c.profile)}</span>`},...tail,paid];
@@ -460,6 +462,7 @@ function caseFilter(c){
   if(f.outcome && c.outcome!==f.outcome) return false;
   if(f.disp && (c.disp||'none')!==f.disp) return false;
   if(f.tag && c.tag!==f.tag) return false;
+  if(f.ap && (f.ap==='true')!==c.ap) return false;
   if(f.posb){ const b=POSB.find(x=>x[0]===f.posb); if(!(c.pos>=b[2] && c.pos<b[3])) return false; }
   for(const k of ['fu','paid']){ const r=f[k]; if(!r) continue; if(r==='none'){ if(c[k]!=null) return false; continue; } if(c[k]==null || c[k]<r.a || c[k]>r.b) return false; }
   if(kind()==='cc' && f.due.length && !f.due.includes(c.due)) return false;
@@ -476,6 +479,7 @@ function cases(v){
      ${sel('disp','Last Disposition',[...new Set(caseRows().map(c=>c.disp||'none'))].sort().map(d=>[d,d==='none'?'Not set':d]))}
      ${sel('tag','Collection tag',TAGS.map(t=>[t,t]))}
      ${sel('posb','POS Band',POSB.map(b=>[b[0],b[1]]))}
+     ${kind()==='edi'? sel('ap','Autopay',[['true','True'],['false','False']]) : ''}
      ${kind()==='cc'? dueBtn() : ''}
      ${dateBtn('fu','Follow-up date')}
      ${dateBtn('paid','Last paid date')}
