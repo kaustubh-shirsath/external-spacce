@@ -329,5 +329,13 @@ body{background:#fff;color:var(--g900)}
 .pf-tabs-r{gap:8px}
 
 .pf-t.pf-dispt{width:auto;min-width:520px}
-.pf-t.pf-dispt th:first-child,.pf-t.pf-dispt td:first-child{width:150px}
+.pf-t.pf-dispt th:first-child{width:150px}
 .pf-t.pf-dispt th.r,.pf-t.pf-dispt td.r{min-width:170px}
+
+/* resizable columns */
+.pf-t thead th{position:relative}
+.pf-rz{position:absolute;top:0;right:0;width:6px;height:100%;cursor:col-resize;z-index:2}
+.pf-rz:hover,.pf-resizing .pf-rz:active{background:var(--in100)}
+.pf-t thead th:hover .pf-rz{border-right:2px solid var(--g200)}
+.pf-resizing,.pf-resizing *{cursor:col-resize!important;user-select:none!important}
+.pf-t th,.pf-t td{overflow:hidden;text-overflow:ellipsis}

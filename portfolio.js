@@ -304,6 +304,7 @@ function render(){
   if(v.mode==='tc') body = S.tab==='summary' ? tcSummary(v) : cases(v);
   else body = S.tab==='disp' ? dispSummary(v) : teamSummary(v);
   root.innerHTML = head(v) + productTabs() + subTabs(v) + `<div class="pf-body">${body}</div>`;
+  decorateCols();
   const u=document.getElementById('pfUser'); const D=data();
   if(u) u.innerHTML = `<span class="avatar"></span>${S.role==='tc'? tcLabel(D.persona[0]) : S.role==='tl'? tlLabel(D.persona[1]) : 'Supervisor '+D.persona[2]}`;
 }
@@ -738,6 +739,32 @@ window.downloadAllocation = function(){
   const a=document.createElement('a'); a.href=url; a.download=name; a.click(); URL.revokeObjectURL(url);
   toast(`Downloaded ${name} · ${fI(rows.length-1)} cases`);
 };
+
+/* ---------- resizable columns: drag the right edge of any header; widths kept across re-renders ---------- */
+const COLW = {};
+const tblKey = t => { const card=t.closest('.pf-card'), h=card&&card.querySelector('.pf-card-h h3'); return `${S.role}|${S.product}|${h?h.textContent.trim():''}`; };
+function freeze(t){ /* switch a table to fixed layout at its current column widths */
+  if(t.dataset.fixed) return; const ths=[...t.querySelectorAll('thead th')], ws=ths.map(th=>th.getBoundingClientRect().width);
+  ths.forEach((th,i)=>th.style.width=ws[i]+'px'); t.style.tableLayout='fixed'; t.style.width=ws.reduce((a,b)=>a+b,0)+'px'; t.style.minWidth='0'; t.dataset.fixed=1; }
+function decorateCols(){
+  document.querySelectorAll('#pfRoot table.pf-t').forEach(t=>{
+    const tk=tblKey(t), saved=COLW[tk], ths=[...t.querySelectorAll('thead th')];
+    if(saved){ freeze(t); ths.forEach((th,i)=>{ if(saved[i]) th.style.width=saved[i]+'px'; }); t.style.width=ths.reduce((a,th)=>a+parseFloat(th.style.width||0),0)+'px'; }
+    ths.forEach((th,i)=>{
+      if(th.querySelector('.pf-rz')) return;
+      const h=document.createElement('span'); h.className='pf-rz'; th.appendChild(h);
+      h.addEventListener('mousedown', e=>{
+        e.preventDefault(); e.stopPropagation(); freeze(t); const x0=e.clientX, w0=parseFloat(th.style.width), tw0=parseFloat(t.style.width); document.body.classList.add('pf-resizing');
+        const mv = ev => { const w=Math.max(48, Math.round(w0+ev.clientX-x0)); th.style.width=w+'px'; t.style.width=(tw0+w-w0)+'px'; (COLW[tk]=COLW[tk]||{})[i]=w; };
+        const up = () => { document.removeEventListener('mousemove',mv); document.removeEventListener('mouseup',up); document.body.classList.remove('pf-resizing');
+          const swallow = ev => { ev.stopPropagation(); ev.preventDefault(); }; th.addEventListener('click', swallow, {capture:true, once:true}); setTimeout(()=>th.removeEventListener('click', swallow, {capture:true}), 0); };
+        document.addEventListener('mousemove',mv); document.addEventListener('mouseup',up);
+      });
+      h.addEventListener('click', e=>e.stopPropagation());
+      h.addEventListener('dblclick', e=>{ e.stopPropagation(); delete COLW[tk]; render(); }); /* double-click: reset widths */
+    });
+  });
+}
 
 ['borrow','cc','edl'].forEach(p=>{ D0[p]=buildTeam(p); });
 render();
