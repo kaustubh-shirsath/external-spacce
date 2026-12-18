@@ -336,7 +336,7 @@ function subTabs(v){
   const lbl = isEDI() ? (S.from===S.to? `Day ${dl(S.to)}` : `MTD ${rangeLbl()} · day ${dl(S.to)}`) : `${rangeLbl()}${isFull()?' · Full cycle':''}`;
   const dbtn = `<div class="pf-dd"><button class="pf-ddbtn dark pf-datebtn ${isFull()?'':'act'}" onclick="pf.pop(event,'date')">${CAL} ${lbl}<span class="chev"></span></button>${S.pop==='date'? datePop():''}</div>`;
   return `<div class="pf-tabs"><div class="tl">${list.map(([k,l])=>`<button class="pf-tab ${S.tab===k?'on':''}" onclick="pf.tab('${k}')">${l}</button>`).join('')}</div>
-    <div class="pf-tabs-r">${v.mode!=='tc' ? sbBtn() : ''}${kind()==='cc' && S.tab!=='cases' ? dueBtn(true) : ''}${v.mode!=='tc' ? `<button class="pf-btn sm" onclick="downloadAllocation()">⤓ Allocation file</button>` : ''}</div></div>`;
+    <div class="pf-tabs-r">${v.mode!=='tc' && S.tab==='disp' ? duBtn(v) : ''}${v.mode!=='tc' ? sbBtn() : ''}${kind()==='cc' && S.tab!=='cases' ? dueBtn(true) : ''}${v.mode!=='tc' ? `<button class="pf-btn sm" onclick="downloadAllocation()">⤓ Allocation file</button>` : ''}</div></div>`;
 }
 function selPop(){
   const on=c=>!S.sel||S.sel.has(c); let body='';
@@ -399,34 +399,37 @@ function dispOf(code){ /* users and POS of one TC split by disposition (dummy sh
   const L=dispList(), w=L.map(d=>DISP_BASE[d]*(.6+.8*hr(code,'d'+d))), sw=w.reduce((a,b)=>a+b,0);
   const out={}; L.forEach((d,i)=>{ out[d]={users:n*w[i]/sw, pos:pos*w[i]/sw*(.85+.3*hr(code,'p'+d))}; }); return out;
 }
+/* units of the current TL / Supervisor scope: TL view → TCs; Supervisor view → TLs + TCs with no TL */
+function unitsOf(v){
+  const sup=v.mode==='sup';
+  return sup ? myTLs().map(t=>({id:t.id, codes:v.codes.filter(c=>tlOf(c)===t.id)})).filter(u=>u.codes.length)
+                 .concat(v.codes.filter(c=>!tlOf(c)).map(c=>({id:c, codes:[c], direct:true})))
+             : v.codes.map(c=>({id:c, codes:[c]}));
+}
+const unitName = (u,sup) => u.direct ? `${tcLabel(u.id)} (no TL)` : sup ? tlLabel(u.id) : tcLabel(u.id);
+function duBtn(v){
+  const sup=v.mode==='sup', units=unitsOf(v), on=S.du.filter(id=>units.some(u=>u.id===id)), nm=sup?'TL':'TC';
+  const lbl = !on.length? 'All' : on.length<=2? on.map(id=>unitName(units.find(u=>u.id===id),sup)).join(', ') : `${on.length} selected`;
+  const pop = S.pop==='du' ? `<div class="pf-pop pf-drpop pf-pop-r pf-sbpop" onclick="event.stopPropagation()" id="pfDuPop"><h4>${nm}</h4>
+     ${units.map(u=>`<label><input type="checkbox" value="${esc(u.id)}" ${on.includes(u.id)?'checked':''}>${esc(unitName(u,sup))}</label>`).join('')}
+     <div class="acts"><button class="pf-btn sm" onclick="pf.duSet([])">Clear</button><button class="pf-btn sm pri" onclick="pf.duApply()">Apply</button></div></div>` : '';
+  return `<div class="pf-dd"><button class="pf-flt pf-fltbtn ${on.length?'on':''}" onclick="pf.pop(event,'du')"><span>${nm}</span><b>${esc(lbl)}</b><span class="chev"></span></button>${pop}</div>`;
+}
 function dispSummary(v){
-  const sup = v.mode==='sup';
-  const units = sup ? myTLs().map(t=>({id:t.id, codes:v.codes.filter(c=>tlOf(c)===t.id)})).filter(u=>u.codes.length)
-                        .concat(v.codes.filter(c=>!tlOf(c)).map(c=>({id:c, codes:[c], direct:true})))
-                    : v.codes.map(c=>({id:c, codes:[c]}));
-  const uLab = u => u.direct ? `${tcLabel(u.id)} <span class="sub">no TL</span>` : sup ? `${tlLabel(u.id)} <span class="sub">${unitTC(u.codes.length)}</span>` : tcLabel(u.id);
-  const click = u => sup && !u.direct ? `pf.drillTL('${u.id}')` : `pf.drillTC('${u.id}')`;
-  const who = sup ? 'TL' : 'TC';
-  const per={}; v.codes.forEach(c=>per[c]=dispOf(c));
-  const agg = (codes,d) => codes.reduce((a,c)=>({users:a.users+per[c][d].users, pos:a.pos+per[c][d].pos}),{users:0,pos:0});
-  const L=dispList(), tot = L.reduce((a,d)=>{ const x=agg(v.codes,d); return {users:a.users+x.users, pos:a.pos+x.pos}; },{users:0,pos:0});
-  const uTot = {}; units.forEach(u=>uTot[u.id]=L.reduce((a,d)=>{ const x=agg(u.codes,d); return {users:a.users+x.users, pos:a.pos+x.pos}; },{users:0,pos:0}));
+  const units=unitsOf(v), sel=S.du.filter(id=>units.some(u=>u.id===id));
+  const codes = sel.length ? units.filter(u=>sel.includes(u.id)).flatMap(u=>u.codes) : v.codes;
+  const L=dispList(), per={}; codes.forEach(c=>per[c]=dispOf(c));
+  const agg = d => codes.reduce((a,c)=>({users:a.users+per[c][d].users, pos:a.pos+per[c][d].pos}),{users:0,pos:0});
+  const rows = L.map(d=>({d, v:agg(d)})).filter(r=>r.v.users>=.5);
+  const tot = rows.reduce((a,r)=>({users:a.users+r.v.users, pos:a.pos+r.v.pos}),{users:0,pos:0});
+  const sk=S.sort.k, sd=S.sort.d; if(sk==='users'||sk==='pos') rows.sort((a,b)=>(a.v[sk]-b.v[sk])*sd);
   const cols = [
-    {k:'users', l:'Allocated Users', f:x=>`${fI(Math.round(x.users))}<span class="sub">${fP(x.uDen? x.users/x.uDen : null)}</span>`},
-    {k:'pos', l:'Allocated POS', f:x=>`${fR(x.pos)}<span class="sub">${fP(x.pDen? x.pos/x.pDen : null)}</span>`}];
-  const sk=S.sort.k, sd=S.sort.d;
-  const out=[{cells:['<b>Overall</b>', `<span class="sub">${sup? (n=>`${n} ${n===1?'TL':'TLs'} · `)(units.filter(u=>!u.direct && uTot[u.id].users>=.5).length) : ''}${unitTC(units.filter(u=>uTot[u.id].users>=.5).reduce((x,u)=>x+u.codes.filter(c=>Object.values(per[c]).some(z=>z.users>=.5)).length,0))}</span>`], v:{...tot, uDen:tot.users, pDen:tot.pos}, cls:'tot'}];
-  L.forEach(d=>{
-    const t=agg(v.codes,d); if(t.users<.5) return; const key='d:'+d, shut=S.fold.has(key);
-    out.push({cells:[`<span class="pf-fold">${shut?'▸':'▾'}</span>${bk(d)}`, '<b>Total</b>'], v:{...t, uDen:tot.users, pDen:tot.pos}, cls:'gtot', onclick:`pf.fold('${key}')`, fold:1});
-    if(shut) return;
-    let rs = units.map(u=>({u, v:{...agg(u.codes,d), uDen:uTot[u.id].users, pDen:uTot[u.id].pos}})).filter(r=>r.v.users>=.5);
-    if(sk==='users'||sk==='pos') rs.sort((a,b)=>(a.v[sk]-b.v[sk])*sd);
-    rs.forEach(r=>out.push({cells:[`<span class="mut">${esc(d)}</span>`, uLab(r.u)], v:r.v, onclick:click(r.u)}));
-  });
+    {k:'users', l:'Allocated Users', f:x=>`${fI(Math.round(x.users))}<span class="sub">${fP(tot.users? x.users/tot.users : null)}</span>`},
+    {k:'pos', l:'Allocated POS', f:x=>`${fR(x.pos)}<span class="sub">${fP(tot.pos? x.pos/tot.pos : null)}</span>`}];
   const th = cols.map(c=>`<th class="r sort ${sk===c.k?'sorted':''}" onclick="pf.sort('${c.k}')">${c.l}<span class="ar">${sk===c.k?(sd>0?'▲':'▼'):'⇅'}</span></th>`).join('');
-  const table = `<div class="pf-scroll"><table class="pf-t pf-grp"><thead><tr><th class="stk">Last Disposition</th><th>${who}</th>${th}<th></th></tr></thead><tbody>${
-    out.map(r=>`<tr class="${r.cls||''}" ${r.onclick?`onclick="${r.onclick}" style="cursor:pointer"`:''}>${r.cells.map((c,i)=>`<td class="${i===0?'stk':''}">${c}</td>`).join('')}${cols.map(c=>`<td class="r">${c.f(r.v)}</td>`).join('')}<td>${r.onclick&&!r.fold?'<span class="pf-go">›</span>':''}</td></tr>`).join('')
+  const out = [{lab:'<b>Overall</b>', v:tot, cls:'tot'}].concat(rows.map(r=>({lab:bk(r.d), v:r.v})));
+  const table = `<div class="pf-scroll"><table class="pf-t"><thead><tr><th class="stk">Last Disposition</th>${th}</tr></thead><tbody>${
+    out.map(r=>`<tr class="${r.cls||''}"><td class="stk">${r.lab}</td>${cols.map(c=>`<td class="r">${c.f(r.v)}</td>`).join('')}</tr>`).join('')
   }</tbody></table></div>`;
   return card('Disposition Summary', '', table);
 }
@@ -636,7 +639,7 @@ Object.assign(INFO, {
 });
 
 /* ---------- actions ---------- */
-const reset = () => { S.sb=[]; S.fold=new Set(); S.drillTC=null; S.drillTL=null; S.sel=null; S.sort={k:null,d:-1}; S.q=''; S.page=1; S.pop=null; S.f=F0(); };
+const reset = () => { S.du=[]; S.sb=[]; S.fold=new Set(); S.drillTC=null; S.drillTL=null; S.sel=null; S.sort={k:null,d:-1}; S.q=''; S.page=1; S.pop=null; S.f=F0(); };
 window.pf = {
   role(r){ S.role=r; reset(); S.tab=defTab(r==='tc'?'tc':'x'); render(); },
   product(p){ S.product=p; reset(); S._cache=null; S.from=meta().start; S.to=LAST; S.tab=defTab(view().mode); render(); },
@@ -650,6 +653,8 @@ window.pf = {
   clearF(){ S.f=F0(); S.page=1; render(); },
   clearMore(){ ['multi','disp','tag','posb','ap'].forEach(k=>S.f[k]=''); S.page=1; render(); },
   unf(k){ S.f[k] = k==='due'? [] : (k==='fu'||k==='paid')? null : ''; S.page=1; render(); },
+  duSet(a){ S.du=a; S.pop=null; render(); },
+  duApply(){ pf.duSet([...document.querySelectorAll('#pfDuPop input:checked')].map(i=>i.value)); },
   sbSet(a){ S.sb=a; S.pop=null; render(); },
   sbApply(){ pf.sbSet([...document.querySelectorAll('#pfSbPop input:checked')].map(i=>i.value)); },
   dueSet(a){ S.f.due=a; S.pop=null; S.page=1; render(); },
