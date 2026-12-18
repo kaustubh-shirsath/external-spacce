@@ -327,3 +327,7 @@ body{background:#fff;color:var(--g900)}
 
 .pf-sbpop{width:200px}
 .pf-tabs-r{gap:8px}
+
+.pf-t.pf-dispt{width:auto;min-width:520px}
+.pf-t.pf-dispt th:first-child,.pf-t.pf-dispt td:first-child{width:150px}
+.pf-t.pf-dispt th.r,.pf-t.pf-dispt td.r{min-width:170px}

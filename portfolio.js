@@ -161,8 +161,14 @@ const supCodes = () => allCodes().filter(c=>supOf(c)===mySup());
 const myTLs = () => data().tls.filter(t=>t.sup===mySup());
 const directCodes = () => supCodes().filter(c=>!tlOf(c));
 const codesOfTL = tl => allCodes().filter(c=>tlOf(c)===tl);
-const tcLabel = c => `TC ${c}`;
-const tlLabel = t => t ? `TL ${t}` : 'No TL';
+function nameMap(){ const D=data(); if(D._nm) return D._nm;
+  /* numbered within each supervisor: TL1, TL2 … and TC1, TC2 … (TCs in TL order, no-TL TCs last) */
+  const tl={}, tc={}, nTL={}, nTC={};
+  (D.tls||[]).forEach(t=>{ nTL[t.sup]=(nTL[t.sup]||0)+1; tl[t.id]=nTL[t.sup]; });
+  const codes=Object.keys(D.tcs).sort((a,b)=>{ const ta=D.tcs[a].tl, tb=D.tcs[b].tl; const x=ta?tl[ta]:1e3, y=tb?tl[tb]:1e3; return x-y || a.localeCompare(b,undefined,{numeric:true}); });
+  codes.forEach(c=>{ const sp=D.tcs[c].sup; nTC[sp]=(nTC[sp]||0)+1; tc[c]=nTC[sp]; }); return D._nm={tl,tc}; }
+const tcLabel = c => `TC${nameMap().tc[c]||c}`;
+const tlLabel = t => t ? `TL${nameMap().tl[t]||t}` : 'No TL';
 const unitTC = n => `${n} ${n===1?'TC':'TCs'}`;
 
 function view(){
@@ -406,7 +412,7 @@ function unitsOf(v){
                  .concat(v.codes.filter(c=>!tlOf(c)).map(c=>({id:c, codes:[c], direct:true})))
              : v.codes.map(c=>({id:c, codes:[c]}));
 }
-const unitName = (u,sup) => u.direct ? `${tcLabel(u.id)} (no TL)` : sup ? tlLabel(u.id) : tcLabel(u.id);
+const unitName = (u,sup) => sup && !u.direct ? tlLabel(u.id) : tcLabel(u.id);
 function duBtn(v){
   const sup=v.mode==='sup', units=unitsOf(v), on=S.du.filter(id=>units.some(u=>u.id===id)), nm=sup?'TL':'TC';
   const lbl = !on.length? 'All' : on.length<=2? on.map(id=>unitName(units.find(u=>u.id===id),sup)).join(', ') : `${on.length} selected`;
@@ -428,7 +434,7 @@ function dispSummary(v){
     {k:'pos', l:'Allocated POS', f:x=>`${fR(x.pos)}<span class="sub">${fP(tot.pos? x.pos/tot.pos : null)}</span>`}];
   const th = cols.map(c=>`<th class="r sort ${sk===c.k?'sorted':''}" onclick="pf.sort('${c.k}')">${c.l}<span class="ar">${sk===c.k?(sd>0?'▲':'▼'):'⇅'}</span></th>`).join('');
   const out = [{lab:'<b>Overall</b>', v:tot, cls:'tot'}].concat(rows.map(r=>({lab:bk(r.d), v:r.v})));
-  const table = `<div class="pf-scroll"><table class="pf-t"><thead><tr><th class="stk">Last Disposition</th>${th}</tr></thead><tbody>${
+  const table = `<div class="pf-scroll"><table class="pf-t pf-dispt"><thead><tr><th class="stk">Last Disposition</th>${th}</tr></thead><tbody>${
     out.map(r=>`<tr class="${r.cls||''}"><td class="stk">${r.lab}</td>${cols.map(c=>`<td class="r">${c.f(r.v)}</td>`).join('')}</tr>`).join('')
   }</tbody></table></div>`;
   return card('Disposition Summary', '', table);
@@ -438,7 +444,7 @@ function teamSummary(v){
   const units = sup ? myTLs().map(t=>({id:t.id, codes:v.codes.filter(c=>tlOf(c)===t.id)})).filter(u=>u.codes.length)
                         .concat(v.codes.filter(c=>!tlOf(c)).map(c=>({id:c, codes:[c], direct:true})))
                     : v.codes.map(c=>({id:c, codes:[c]}));
-  const uLab = u => u.direct ? `${tcLabel(u.id)} <span class="sub">no TL</span>` : sup ? `${tlLabel(u.id)} <span class="sub">${unitTC(u.codes.length)}</span>` : tcLabel(u.id);
+  const uLab = u => unitName(u,sup);
   const click = u => sup && !u.direct ? `pf.drillTL('${u.id}')` : `pf.drillTC('${u.id}')`;
   const who = sup ? 'TL' : 'TC';
   const waiver = S.tab==='waiver', cols = waiver ? WV_COLS : perfCols();
@@ -451,8 +457,7 @@ function teamSummary(v){
   if(edi){ /* EDI: DPD band → TC / TL, band total rows (collapsible) */
     const src = codes => S.tab==='daily'? E(codes,S.to) : EMI(codes);
     const bv = (codes,b) => { const a=src(codes)[b]; return a && a[0]>=.5 ? ediVals(a) : null; };
-    const shown = units.filter(u=>src(u.codes).Total[0]>=.5);
-    const out=[{cells:['<b>Overall</b>', `<span class="sub">${sup? (n=>`${n} ${n===1?'TL':'TLs'} · `)(shown.filter(u=>!u.direct).length) : ''}${unitTC(shown.reduce((x,u)=>x+u.codes.length,0))}</span>`], v:ediVals(src(v.codes).Total), cls:'tot'}];
+    const out=[{cells:['<b>Overall</b>', ''], v:ediVals(src(v.codes).Total), cls:'tot'}];
     DPD_EDI.forEach(b=>{
       const tv=bv(v.codes,b); if(!tv) return; const shut=S.fold.has(b);
       out.push({cells:[`<span class="pf-fold">${shut?'▸':'▾'}</span>${bk(b)}`, '<b>Total</b>'], v:tv, cls:'gtot', onclick:`pf.fold('${b}')`, fold:1});
@@ -469,7 +474,7 @@ function teamSummary(v){
   let rs = units.map(u=>({u, v:val(u.codes,u.id)})).filter(r=>r.v);
   if(sk) rs.sort((x,y)=>(nz(x.v[sk])-nz(y.v[sk]))*sd);
   const overall = val(v.codes,'T') || (edi? ediVals([0,0,0,0,0,0]) : perfVals(null,null,0,0));
-  const out = [{cells:['<b>Overall</b>'+` <span class="sub">${sup? (n=>`${n} ${n===1?'TL':'TLs'} · `)(rs.filter(r=>!r.u.direct).length) : ''}${unitTC(rs.reduce((x,r)=>x+r.u.codes.length,0))}</span>`], v:overall, cls:'tot'}]
+  const out = [{cells:['<b>Overall</b>'], v:overall, cls:'tot'}]
     .concat(rs.map(r=>({cells:[uLab(r.u)], v:r.v, onclick:click(r.u)})));
   const th = cols.map(c=>`<th class="r sort ${sk===c.k?'sorted':''}" onclick="pf.sort('${c.k}')">${c.l}${c.i?' '+ib(c.i):''}<span class="ar">${sk===c.k?(sd>0?'▲':'▼'):'⇅'}</span></th>`).join('');
   const table = `<div class="pf-scroll"><table class="pf-t"><thead><tr><th class="stk">${who}</th>${th}<th></th></tr></thead><tbody>${
@@ -724,7 +729,7 @@ window.downloadAllocation = function(){
       for(let i=0;i<n;i++){
         const u=(hash(c+b+i)>>>0).toString(16).padStart(8,'0').slice(0,8);
         let dd=null; if(cc){ const ds=D.tcs[c].due||[]; dd = ds.length? ds[hash(u)%ds.length][0] : null; if(due && !due.includes(dd)) continue; }
-        rows.push([u,b].concat(cc?[dd?ord(dd):'']:[]).concat([Math.round(avg*(.6+.8*hr(u,'ps'))), tcLabel(c).replace('TC ',''), tlOf(c)||'', supOf(c), ad]));
+        rows.push([u,b].concat(cc?[dd?ord(dd):'']:[]).concat([Math.round(avg*(.6+.8*hr(u,'ps'))), tcLabel(c), tlOf(c)? tlLabel(tlOf(c)) : '', supOf(c), ad]));
       }
     });
   });
