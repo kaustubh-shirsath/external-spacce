@@ -445,7 +445,8 @@ function caseRows(){
     c.tag = TAGS[hash(u+'tg')%TAGS.length];
     c.ap = hr(u,'ap')<.55;
     if(c.dpd!=null) c.maxdpd = c.dpd + (hr(u,'mx')<.4 ? 0 : Math.ceil(hr(u,'mv')*20));
-    c.ptp = c.disp==='PTP' && c.outcome==='FWD' && c.fu!=null && c.fu>=LAST;
+    /* Active PTP: PTP disposition on day T stays active till T+1 (Bkt 0 / SMA 0) or T+2 (other buckets, EDI) */
+    c.ptp = c.disp==='PTP' && c.outcome==='FWD' && c.dispDate!=null && LAST <= c.dispDate + ((c.bucket==='Bkt 0'||c.bucket==='SMA 0')?1:2);
     c.paid = c.outcome!=='FWD' ? meta().start+Math.floor(hr(u,'lp')*(LAST-meta().start+1)) : (hr(u,'np')<.6 ? -Math.floor(hr(u,'lo')*25) : null);
     return c; });
   S._cache={p:S.product, rows}; return rows;
@@ -576,7 +577,7 @@ Object.assign(INFO, {
   'pf.ccstabamt':{t:'Stab Amount', f:'Amount the CC customer must pay to hold the current bucket.', n:'Illustrative in prototype.'},
   'pf.rba':{t:'Total Billed Amount', f:'CC statement amount (remaining_bill_amount).'},
   'pf.mda':{t:'Min Due Amount', f:'CC min_due_amount.'},
-  'pf.ptp':{t:'Active PTPs', f:'Customers whose latest PTP date ≥ end date and still FWD.'},
+  'pf.ptp':{t:'Active PTPs', f:'Cases still FWD with a PTP disposition on day T. Active till T+1 in Bkt 0 / SMA 0, T+2 in other buckets. Dropped after that.'},
   'pf.contacted':{t:'MTD Connected', f:'Distinct customers with ≥1 contact disposition (PTP, CB, PAID, RTP, DISPUTE …) from cycle start to end date.'},
   'pf.edires':{t:'Resolved POS (EDI)', f:'POS of cases that paid the day’s instalment (FWD → PAID). Daily: that day · MTD: daily average.'},
   'pf.ediemi':{t:'EMI Amount', f:'Daily instalment amount (EDI).'},
