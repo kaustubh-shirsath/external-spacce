@@ -396,7 +396,7 @@ function teamSummary(v){
   groups.forEach(b=>{
     const tv = val(v.codes,b,'T'); if(!tv) return;
     const shut=S.fold.has(b);
-    out.push({cells:[`<span class="pf-fold">${shut?'▸':'▾'}</span>${bk(b)}`, `<b>Total</b>${shut?` <span class="sub">${(n=>`${n} ${who}${n===1?'':'s'}`)(units.filter(u=>val(u.codes,b,u.id)).length)} hidden</span>`:''}`], v:tv, cls:'gtot', onclick:`pf.fold('${b}')`, fold:1});
+    out.push({cells:[`<span class="pf-fold">${shut?'▸':'▾'}</span>${bk(b)}`, `<b>Total</b>${shut?` <span class="sub">${(hs=>{ const pl=(n,w)=>n?`${n} ${w}${n===1?'':'s'}`:''; return [pl(hs.filter(u=>!u.direct).length,who), pl(hs.filter(u=>u.direct).length,'TC')].filter(Boolean).join(' + '); })(units.filter(u=>val(u.codes,b,u.id)))} hidden</span>`:''}`], v:tv, cls:'gtot', onclick:`pf.fold('${b}')`, fold:1});
     if(!shut) sortU(units.map(u=>({u, v:val(u.codes,b,u.id)})).filter(r=>r.v)).forEach(r=>
       out.push({cells:[`<span class="mut">${esc(b)}</span>`, uLab(r.u)], v:r.v, onclick:click(r.u)}));
   });
@@ -405,12 +405,10 @@ function teamSummary(v){
   const table = `<div class="pf-scroll"><table class="pf-t pf-grp"><thead><tr>${heads.map((h,i)=>`<th class="${i===0?'stk':''}">${h}</th>`).join('')}${th}<th></th></tr></thead><tbody>${
     out.map(r=>`<tr class="${r.cls||''}" ${r.onclick?`onclick="${r.onclick}" style="cursor:pointer"`:''}>${r.cells.map((c,i)=>`<td class="${i===0?'stk':''}">${c}</td>`).join('')}${cols.map(c=>`<td class="r">${c.f(r.v)}</td>`).join('')}<td>${r.onclick&&!r.fold?'<span class="pf-go">›</span>':''}</td></tr>`).join('')
   }</tbody></table></div>`;
-  const allShut = groups.every(b=>S.fold.has(b));
-  const foldBar = `<div class="pf-foldbar"><span>${edi?'DPD bands':'Buckets'}:</span><button class="pf-btn sm" onclick="pf.foldAll(${allShut?0:1})">${allShut?'Expand all':'Collapse all'}</button><span class="mut">Click a ${edi?'band':'bucket'} row to expand / collapse</span></div>`;
   const title = edi ? (S.tab==='daily' ? ['Daily Performance Summary', dl(S.to)] : ['MTD Performance Summary', `daily average ${dl(S.from)} – ${dl(S.to)}`])
               : waiver ? ['Waiver Summary','illustrative'] : ['Performance Summary', `resolved ${rangeLbl()}`];
   const lvl = (edi ? 'DPD → '+who : 'Bucket → '+who)+dueNote();
-  return card(title[0], `${scope} · ${lvl} · ${title[1]} · click a ${who} to open`, foldBar+table, waiver? 'Waiver % = (Collectable − Penal Collected) ÷ Collectable.' : '');
+  return card(title[0], `${scope} · ${lvl} · ${title[1]} · click a ${who} to open · click a ${edi?'DPD band':'bucket'} to collapse`, table, waiver? 'Waiver % = (Collectable − Penal Collected) ÷ Collectable.' : '');
 }
 
 /* ---------- TC: Cases tab ---------- */
@@ -566,7 +564,6 @@ window.pf = {
   drillTL(t){ S.drillTL=t; S.drillTC=null; S.sel=null; S.q=''; S.sort={k:null,d:-1}; render(); window.scrollTo({top:0,behavior:'smooth'}); },
   drillTC(c){ S.drillTC=c; S.tab= c===data().persona[0]?'cases':'summary'; S.q=''; S.page=1; S.sort={k:null,d:-1}; render(); window.scrollTo({top:0,behavior:'smooth'}); },
   fold(b){ S.fold.has(b)? S.fold.delete(b) : S.fold.add(b); render(); },
-  foldAll(on){ S.fold = on ? new Set(isEDI()? DPD_EDI : meta().bkts) : new Set(); render(); },
   sort(k){ if(S.sort.k===k) S.sort.d*=-1; else { S.sort.k=k; S.sort.d=-1; } S.page=1; render(); },
   filt(k,val){ S.f[k]=val; S.page=1; render(); },
   clearF(){ S.f=F0(); S.page=1; render(); },
