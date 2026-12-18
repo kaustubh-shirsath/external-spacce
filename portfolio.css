@@ -324,3 +324,6 @@ body{background:#fff;color:var(--g900)}
 .pf-chip button:hover{background:var(--g200);color:var(--g900)}
 .pf-chipclr{border:none;background:none;color:var(--in700);font-size:11.5px;cursor:pointer;padding:3px 4px}
 @media (max-width:760px){ .pf-card > .pf-tools .pf-search{width:100%} }
+
+.pf-sbpop{width:200px}
+.pf-tabs-r{gap:8px}

@@ -203,6 +203,15 @@ function MW(codes){
   out.base=out.base||[0,0,0,0,0]; out.res=out.res||[0,0,0,0]; out.cases=out.base[0]; out.pos=out.base[1]; out.ptp=Math.round(out.ptp); out.conn=Math.round(out.conn);
   return out;
 }
+function MB(codes){
+  const m=MW(codes); if(!S.sb.length) return m;
+  const out={codes, bk:{}, resBk:{}, base:null, res:null};
+  S.sb.forEach(b=>{ if(m.bk[b]){ out.bk[b]=m.bk[b]; out.base=add(out.base,m.bk[b]); } if(m.resBk[b]){ out.resBk[b]=m.resBk[b]; out.res=add(out.res,m.resBk[b]); } });
+  out.base=out.base||[0,0,0,0,0]; out.res=out.res||(kind()==='cc'?[0,0,0,0]:[0,0,0,0,0]);
+  const w = m.cases? out.base[0]/m.cases : 0;
+  return Object.assign(out,{cases:out.base[0], pos:out.base[1], ptp:Math.round(nz(m.ptp)*w), conn:m.conn==null?null:Math.round(m.conn*w)});
+}
+const ediSel = src => (S.sb.length? S.sb : DPD_EDI).reduce((x,b)=>add(x,src[b]),null) || [0,0,0,0,0,0];
 const dueNote = () => { const sel=dueSel(); return sel ? ` · due ${sel.slice().sort((a,b)=>a-b).map(ord).join(', ')}` : ''; };
 /* one Performance Summary line: b = allocation array, r = resolution array */
 function perfVals(b,r,ptp,conn){
@@ -327,7 +336,7 @@ function subTabs(v){
   const lbl = isEDI() ? (S.from===S.to? `Day ${dl(S.to)}` : `MTD ${rangeLbl()} · day ${dl(S.to)}`) : `${rangeLbl()}${isFull()?' · Full cycle':''}`;
   const dbtn = `<div class="pf-dd"><button class="pf-ddbtn dark pf-datebtn ${isFull()?'':'act'}" onclick="pf.pop(event,'date')">${CAL} ${lbl}<span class="chev"></span></button>${S.pop==='date'? datePop():''}</div>`;
   return `<div class="pf-tabs"><div class="tl">${list.map(([k,l])=>`<button class="pf-tab ${S.tab===k?'on':''}" onclick="pf.tab('${k}')">${l}</button>`).join('')}</div>
-    <div class="pf-tabs-r">${kind()==='cc' && S.tab!=='cases' ? dueBtn(true) : ''}</div></div>`;
+    <div class="pf-tabs-r">${v.mode!=='tc' ? sbBtn() : ''}${kind()==='cc' && S.tab!=='cases' ? dueBtn(true) : ''}${v.mode!=='tc' ? `<button class="pf-btn sm" onclick="downloadAllocation()">⤓ Allocation file</button>` : ''}</div></div>`;
 }
 function selPop(){
   const on=c=>!S.sel||S.sel.has(c); let body='';
@@ -386,7 +395,7 @@ const DISP_BASE = {PTP:.2, RNR:.3, NC:.12, CB:.08, Voicemail:.05, Paid:.08, 'No 
 const dispList = () => Object.keys(DISP_BASE).filter(d=>d!=='Voicemail' || kind()==='cc');
 function dispOf(code){ /* users and POS of one TC split by disposition (dummy shares, stable per TC) */
   let n, pos;
-  if(isEDI()){ const t=E([code],LAST).Total; n=t[0]; pos=t[1]; } else { const m=MW([code]); n=m.cases; pos=m.pos; }
+  if(isEDI()){ const t=ediSel(E([code],LAST)); n=t[0]; pos=t[1]; } else { const m=MB([code]); n=m.cases; pos=m.pos; }
   const L=dispList(), w=L.map(d=>DISP_BASE[d]*(.6+.8*hr(code,'d'+d))), sw=w.reduce((a,b)=>a+b,0);
   const out={}; L.forEach((d,i)=>{ out[d]={users:n*w[i]/sw, pos:pos*w[i]/sw*(.85+.3*hr(code,'p'+d))}; }); return out;
 }
@@ -406,7 +415,7 @@ function dispSummary(v){
     {k:'users', l:'Allocated Users', f:x=>`${fI(Math.round(x.users))}<span class="sub">${fP(x.uDen? x.users/x.uDen : null)}</span>`},
     {k:'pos', l:'Allocated POS', f:x=>`${fR(x.pos)}<span class="sub">${fP(x.pDen? x.pos/x.pDen : null)}</span>`}];
   const sk=S.sort.k, sd=S.sort.d;
-  const out=[{cells:['<b>Overall</b>', `<span class="sub">${sup? (n=>`${n} ${n===1?'TL':'TLs'} · `)(units.filter(u=>!u.direct).length) : ''}${unitTC(v.codes.length)}</span>`], v:{...tot, uDen:tot.users, pDen:tot.pos}, cls:'tot'}];
+  const out=[{cells:['<b>Overall</b>', `<span class="sub">${sup? (n=>`${n} ${n===1?'TL':'TLs'} · `)(units.filter(u=>!u.direct && uTot[u.id].users>=.5).length) : ''}${unitTC(units.filter(u=>uTot[u.id].users>=.5).reduce((x,u)=>x+u.codes.filter(c=>Object.values(per[c]).some(z=>z.users>=.5)).length,0))}</span>`], v:{...tot, uDen:tot.users, pDen:tot.pos}, cls:'tot'}];
   L.forEach(d=>{
     const t=agg(v.codes,d); if(t.users<.5) return; const key='d:'+d, shut=S.fold.has(key);
     out.push({cells:[`<span class="pf-fold">${shut?'▸':'▾'}</span>${bk(d)}`, '<b>Total</b>'], v:{...t, uDen:tot.users, pDen:tot.pos}, cls:'gtot', onclick:`pf.fold('${key}')`, fold:1});
@@ -422,46 +431,30 @@ function dispSummary(v){
   return card('Disposition Summary', '', table);
 }
 function teamSummary(v){
-  const sup = v.mode==='sup', k=kind(), cc=k==='cc', edi=k==='edi';
+  const sup = v.mode==='sup', edi=isEDI();
   const units = sup ? myTLs().map(t=>({id:t.id, codes:v.codes.filter(c=>tlOf(c)===t.id)})).filter(u=>u.codes.length)
                         .concat(v.codes.filter(c=>!tlOf(c)).map(c=>({id:c, codes:[c], direct:true})))
                     : v.codes.map(c=>({id:c, codes:[c]}));
   const uLab = u => u.direct ? `${tcLabel(u.id)} <span class="sub">no TL</span>` : sup ? `${tlLabel(u.id)} <span class="sub">${unitTC(u.codes.length)}</span>` : tcLabel(u.id);
   const click = u => sup && !u.direct ? `pf.drillTL('${u.id}')` : `pf.drillTC('${u.id}')`;
   const who = sup ? 'TL' : 'TC';
-  const scope = sup ? `Supervisor ${mySup()} · TL level (TCs with no TL shown directly)` : `${tlLabel(v.tl)} · TC level`;
-  const waiver = S.tab==='waiver';
-  const cols = waiver ? WV_COLS : perfCols();
-  const heads = [edi?'DPD':'Bucket', who];
-  /* value for a set of codes in one bucket (and due-date share) */
-  let val;
-  if(edi){ const src = codes => S.tab==='daily' ? E(codes,S.to) : EMI(codes); val = (codes,b) => { const a=src(codes)[b]; return a && a[0] ? ediVals(a) : null; }; }
-  else { const cache={}; const mm = codes => cache[codes.join()] || (cache[codes.join()]=MW(codes));
-    val = (codes,b,key) => { const m=mm(codes); if(b==='*'){ return m.cases>=.5? (waiver? wvVals(m.res,key) : Object.assign(perfVals(m.base,m.res,m.ptp,m.conn), frSplit(m))) : null; }
-      if(!m.bk[b] || m.bk[b][0]<.5) return null; const w=m.cases? m.bk[b][0]/m.cases : 0;
-      return waiver ? wvVals(m.resBk[b]||[0,0], key+b) : Object.assign(perfVals(m.bk[b], m.resBk[b], Math.round(nz(m.ptp)*w), m.conn==null?null:Math.round(m.conn*w)), frSplit(m,b)); }; }
-  const groups = edi ? DPD_EDI : meta().bkts.filter(b=>v.codes.some(c=>data().tcs[c].b[b]));
-  const sortU = list => { const sk=S.sort.k; if(!sk) return list; return list.slice().sort((x,y)=>(nz(x.v[sk])-nz(y.v[sk]))*S.sort.d); };
-  const out=[]; const blank=heads.length;
-  const overall = edi ? ediVals((S.tab==='daily'?E(v.codes,S.to):EMI(v.codes)).Total) : val(v.codes,'*','T');
-  const shown = edi ? units : units.filter(u=>val(u.codes,'*',u.id));
-  out.push({cells:[`<b>Overall</b>`, `<span class="sub">${sup? (n=>`${n} ${n===1?'TL':'TLs'} · `)(shown.filter(u=>!u.direct).length) : ''}${unitTC(shown.reduce((x,u)=>x+u.codes.length,0))}</span>`], v:overall||perfVals(null,null,0,0), cls:'tot'});
-  groups.forEach(b=>{
-    const tv = val(v.codes,b,'T'); if(!tv) return;
-    const shut=S.fold.has(b);
-    out.push({cells:[`<span class="pf-fold">${shut?'▸':'▾'}</span>${bk(b)}`, '<b>Total</b>'], v:tv, cls:'gtot', onclick:`pf.fold('${b}')`, fold:1});
-    if(!shut) sortU(units.map(u=>({u, v:val(u.codes,b,u.id)})).filter(r=>r.v)).forEach(r=>
-      out.push({cells:[`<span class="mut">${esc(b)}</span>`, uLab(r.u)], v:r.v, onclick:click(r.u)}));
-  });
-  const sk=S.sort.k, sd=S.sort.d;
+  const waiver = S.tab==='waiver', cols = waiver ? WV_COLS : perfCols();
+  const val = (codes,key) => {
+    if(edi){ const a=ediSel(S.tab==='daily'? E(codes,S.to) : EMI(codes)); return a[0]>=.5 ? ediVals(a) : null; }
+    const m=MB(codes); if(m.cases<.5) return null;
+    return waiver ? wvVals(m.res,key) : Object.assign(perfVals(m.base,m.res,m.ptp,m.conn), frSplit(m));
+  };
+  let rs = units.map(u=>({u, v:val(u.codes,u.id)})).filter(r=>r.v);
+  const sk=S.sort.k, sd=S.sort.d; if(sk) rs.sort((x,y)=>(nz(x.v[sk])-nz(y.v[sk]))*sd);
+  const overall = val(v.codes,'T') || (edi? ediVals([0,0,0,0,0,0]) : perfVals(null,null,0,0));
+  const out = [{cells:['<b>Overall</b>'+` <span class="sub">${sup? (n=>`${n} ${n===1?'TL':'TLs'} · `)(rs.filter(r=>!r.u.direct).length) : ''}${unitTC(rs.reduce((x,r)=>x+r.u.codes.length,0))}</span>`], v:overall, cls:'tot'}]
+    .concat(rs.map(r=>({cells:[uLab(r.u)], v:r.v, onclick:click(r.u)})));
   const th = cols.map(c=>`<th class="r sort ${sk===c.k?'sorted':''}" onclick="pf.sort('${c.k}')">${c.l}${c.i?' '+ib(c.i):''}<span class="ar">${sk===c.k?(sd>0?'▲':'▼'):'⇅'}</span></th>`).join('');
-  const table = `<div class="pf-scroll"><table class="pf-t pf-grp"><thead><tr>${heads.map((h,i)=>`<th class="${i===0?'stk':''}">${h}</th>`).join('')}${th}<th></th></tr></thead><tbody>${
-    out.map(r=>`<tr class="${r.cls||''}" ${r.onclick?`onclick="${r.onclick}" style="cursor:pointer"`:''}>${r.cells.map((c,i)=>`<td class="${i===0?'stk':''}">${c}</td>`).join('')}${cols.map(c=>`<td class="r">${c.f(r.v)}</td>`).join('')}<td>${r.onclick&&!r.fold?'<span class="pf-go">›</span>':''}</td></tr>`).join('')
+  const table = `<div class="pf-scroll"><table class="pf-t"><thead><tr><th class="stk">${who}</th>${th}<th></th></tr></thead><tbody>${
+    out.map(r=>`<tr class="${r.cls||''}" ${r.onclick?`onclick="${r.onclick}" style="cursor:pointer"`:''}>${r.cells.map((c,i)=>`<td class="${i===0?'stk':''}">${c}</td>`).join('')}${cols.map(c=>`<td class="r">${c.f(r.v)}</td>`).join('')}<td>${r.onclick?'<span class="pf-go">›</span>':''}</td></tr>`).join('')
   }</tbody></table></div>`;
-  const title = edi ? (S.tab==='daily' ? ['Daily Performance Summary', dl(S.to)] : ['MTD Performance Summary', `daily average ${dl(S.from)} – ${dl(S.to)}`])
-              : waiver ? ['Waiver Summary','illustrative'] : ['Performance Summary', `resolved ${rangeLbl()}`];
-  const lvl = (edi ? 'DPD → '+who : 'Bucket → '+who)+dueNote();
-  return card(title[0], `${scope} · ${lvl} · ${title[1]} · click a ${who} to open · click a ${edi?'DPD band':'bucket'} to collapse`, table, waiver? 'Waiver % = (Collectable − Penal Collected) ÷ Collectable.' : '');
+  const title = edi ? (S.tab==='daily' ? 'Daily Performance Summary' : 'MTD Performance Summary') : waiver ? 'Waiver Summary' : 'Performance Summary';
+  return card(title, '', table);
 }
 
 /* ---------- TC: Cases tab ---------- */
@@ -575,6 +568,14 @@ function cases(v){
   return `<div class="pf-card"><div class="pf-card-h"><h3>Assigned Cases (${fI(n)})</h3><button class="pf-btn sm" onclick="downloadPortfolio()">⤓ Download</button></div>${tools}${body}</div>`;
 }
 /* CC due-date multiselect (1–31) */
+function sbBtn(){
+  const L=isEDI()? DPD_EDI : meta().bkts, on=S.sb, nm=isEDI()?'DPD band':'Bucket';
+  const lbl = !on.length? 'All' : on.length<=2? on.join(', ') : `${on.length} selected`;
+  const pop = S.pop==='sb' ? `<div class="pf-pop pf-drpop pf-pop-r pf-sbpop" onclick="event.stopPropagation()" id="pfSbPop"><h4>${nm}</h4>
+     ${L.map(b=>`<label><input type="checkbox" value="${esc(b)}" ${on.includes(b)?'checked':''}>${esc(b)}</label>`).join('')}
+     <div class="acts"><button class="pf-btn sm" onclick="pf.sbSet([])">Clear</button><button class="pf-btn sm pri" onclick="pf.sbApply()">Apply</button></div></div>` : '';
+  return `<div class="pf-dd"><button class="pf-flt pf-fltbtn ${on.length?'on':''}" onclick="pf.pop(event,'sb')"><span>${nm}</span><b>${esc(lbl)}</b><span class="chev"></span></button>${pop}</div>`;
+}
 function dueBtn(big){
   const on=S.f.due, lbl = !on.length? 'All' : on.length<=3? on.slice().sort((a,b)=>a-b).join(', ') : `${on.length} dates`;
   const pop = S.pop==='due' ? `<div class="pf-pop pf-drpop ${big?'pf-pop-r':''}" onclick="event.stopPropagation()" id="pfDuePop"><h4>Due date (day of month)</h4>
@@ -635,7 +636,7 @@ Object.assign(INFO, {
 });
 
 /* ---------- actions ---------- */
-const reset = () => { S.fold=new Set(); S.drillTC=null; S.drillTL=null; S.sel=null; S.sort={k:null,d:-1}; S.q=''; S.page=1; S.pop=null; S.f=F0(); };
+const reset = () => { S.sb=[]; S.fold=new Set(); S.drillTC=null; S.drillTL=null; S.sel=null; S.sort={k:null,d:-1}; S.q=''; S.page=1; S.pop=null; S.f=F0(); };
 window.pf = {
   role(r){ S.role=r; reset(); S.tab=defTab(r==='tc'?'tc':'x'); render(); },
   product(p){ S.product=p; reset(); S._cache=null; S.from=meta().start; S.to=LAST; S.tab=defTab(view().mode); render(); },
@@ -649,6 +650,8 @@ window.pf = {
   clearF(){ S.f=F0(); S.page=1; render(); },
   clearMore(){ ['multi','disp','tag','posb','ap'].forEach(k=>S.f[k]=''); S.page=1; render(); },
   unf(k){ S.f[k] = k==='due'? [] : (k==='fu'||k==='paid')? null : ''; S.page=1; render(); },
+  sbSet(a){ S.sb=a; S.pop=null; render(); },
+  sbApply(){ pf.sbSet([...document.querySelectorAll('#pfSbPop input:checked')].map(i=>i.value)); },
   dueSet(a){ S.f.due=a; S.pop=null; S.page=1; render(); },
   dueApply(){ pf.dueSet([...document.querySelectorAll('#pfDuePop input:checked')].map(i=>+i.value)); },
   dr(k,a,b){ S.f[k] = a==='none' ? 'none' : (a==null ? null : {a,b}); S.pop=null; S.page=1; render(); },
@@ -682,6 +685,29 @@ window.downloadPortfolio = function(){
   const blob=new Blob([rows.map(r=>r.join(',')).join('\n')],{type:'text/csv'}); const url=URL.createObjectURL(blob);
   const a=document.createElement('a'); a.href=url; a.download=name; a.click(); URL.revokeObjectURL(url);
   toast(`Downloaded ${name}`);
+};
+
+/* ---------- allocation file (TL / Supervisor): one row per allocated case in scope ---------- */
+window.downloadAllocation = function(){
+  const v=view(), D=data(), edi=isEDI(), cc=kind()==='cc', due=dueSel();
+  const head=['UUID', edi?'DPD band':'Bucket'].concat(cc?['Due date']:[]).concat(['POS','TC','TL','Supervisor','Allocation date']);
+  const rows=[head]; const ad=dl(meta().start);
+  v.codes.forEach(c=>{
+    let parts;
+    if(edi){ const e=E([c],LAST); parts=DPD_EDI.map(b=>[b,e[b]]); } else parts=Object.entries(D.tcs[c].b);
+    parts.forEach(([b,a])=>{
+      if(S.sb.length && !S.sb.includes(b)) return; const n=Math.round(nz(a&&a[0])), avg=n? nz(a[1])/n : 0;
+      for(let i=0;i<n;i++){
+        const u=(hash(c+b+i)>>>0).toString(16).padStart(8,'0').slice(0,8);
+        let dd=null; if(cc){ const ds=D.tcs[c].due||[]; dd = ds.length? ds[hash(u)%ds.length][0] : null; if(due && !due.includes(dd)) continue; }
+        rows.push([u,b].concat(cc?[dd?ord(dd):'']:[]).concat([Math.round(avg*(.6+.8*hr(u,'ps'))), tcLabel(c).replace('TC ',''), tlOf(c)||'', supOf(c), ad]));
+      }
+    });
+  });
+  const name=`allocation_${S.product}_${v.mode==='sup'?mySup():v.tl}.csv`;
+  const blob=new Blob([rows.map(r=>r.join(',')).join('\n')],{type:'text/csv'}); const url=URL.createObjectURL(blob);
+  const a=document.createElement('a'); a.href=url; a.download=name; a.click(); URL.revokeObjectURL(url);
+  toast(`Downloaded ${name} · ${fI(rows.length-1)} cases`);
 };
 
 ['borrow','cc','edl'].forEach(p=>{ D0[p]=buildTeam(p); });
